@@ -23,35 +23,70 @@ jobs:
         run: |
           set -euo pipefail
 
-          OUT_DIR="${RUNNER_TEMP}/svmproxmox-build"
-          STAGE_DIR="${RUNNER_TEMP}/svmproxmox-stage"
-          mkdir -p "$OUT_DIR" "$STAGE_DIR"
+          echo "=== Workspace contents ==="
+          ls -la
+          echo "=== File count ==="
+          find . -type f ! -path './.git/*' ! -path './.github/*' | wc -l
 
-          echo "Staging source files (clean copy)..."
-          # Copy everything except .git and .github into a clean stage directory
-          rsync -a \
-            --exclude='.git/' \
-            --exclude='.github/' \
+          OUT_DIR="${RUNNER_TEMP}/svmproxmox-build"
+          mkdir -p "$OUT_DIR"
+          export OUT_DIR
+
+          # ---------- TAR ----------
+          echo "Creating SvmProxmox-Community-Source.tar.gz ..."
+          tar \
+            --exclude='./.git' \
+            --exclude='./.github' \
+            --exclude='./.git/*' \
+            --exclude='./.github/*' \
             --exclude='*.tar.gz' \
             --exclude='*.zip' \
-            --exclude='__pycache__/' \
+            --exclude='__pycache__' \
             --exclude='*.pyc' \
             --exclude='.DS_Store' \
-            ./ "$STAGE_DIR/"
+            -czf "$OUT_DIR/SvmProxmox-Community-Source.tar.gz" \
+            .
 
-          echo "Creating SvmProxmox-Community-Source.tar.gz (files at root)..."
-          tar -C "$STAGE_DIR" -czf "$OUT_DIR/SvmProxmox-Community-Source.tar.gz" .
+          echo "TAR OK: $(ls -lh "$OUT_DIR/SvmProxmox-Community-Source.tar.gz")"
 
-          echo "Creating SvmProxmox-Community-Source.zip (files at root)..."
-          (cd "$STAGE_DIR" && zip -r "$OUT_DIR/SvmProxmox-Community-Source.zip" .)
+          # ---------- ZIP via Python (no zip CLI issues) ----------
+          echo "Creating SvmProxmox-Community-Source.zip ..."
+          python3 - <<'PY'
+          import os, zipfile
 
-          # Copy archives into workspace for the upload steps
-          cp "$OUT_DIR/SvmProxmox-Community-Source.tar.gz" .
-          cp "$OUT_DIR/SvmProxmox-Community-Source.zip" .
+          out_dir = os.environ["OUT_DIR"]
+          out = os.path.join(out_dir, "SvmProxmox-Community-Source.zip")
 
-          echo "=== Archive contents (first 25 entries) ==="
-          tar -tzf SvmProxmox-Community-Source.tar.gz | head -25
+          exclude_dirs = {".git", ".github", "__pycache__"}
+          exclude_suffixes = (".pyc", ".tar.gz", ".zip")
+          exclude_names = {".DS_Store"}
+
+          count = 0
+          with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for root, dirs, files in os.walk("."):
+                  dirs[:] = [d for d in dirs if d not in exclude_dirs]
+                  for name in files:
+                      if name in exclude_names:
+                          continue
+                      if name.endswith(exclude_suffixes):
+                          continue
+                      path = os.path.join(root, name)
+                      arcname = os.path.relpath(path, ".")
+                      zf.write(path, arcname)
+                      count += 1
+
+          print(f"Added {count} files to zip")
+          print(f"ZIP size: {os.path.getsize(out)} bytes")
+          PY
+
+          # Copy into workspace for upload-artifact / release
+          cp "$OUT_DIR/SvmProxmox-Community-Source.tar.gz" ./SvmProxmox-Community-Source.tar.gz
+          cp "$OUT_DIR/SvmProxmox-Community-Source.zip" ./SvmProxmox-Community-Source.zip
+
+          echo "=== TAR contents (first 30) ==="
+          tar -tzf SvmProxmox-Community-Source.tar.gz | head -30
           echo "..."
+          echo "=== Final sizes ==="
           ls -lh SvmProxmox-Community-Source.tar.gz SvmProxmox-Community-Source.zip
           echo "=== Done ==="
 
