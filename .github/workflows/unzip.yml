@@ -1,4 +1,4 @@
-# SvmProxmox - Simple Build Source Archive
+# SvmProxmox - Build Source Archive
 # Path: .github/workflows/unzip.yml
 
 name: Build SvmProxmox Source
@@ -19,45 +19,58 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show what is in the repo
+      - name: Show repo files
         run: |
-          echo "===== ROOT FILES ====="
+          echo "===== ROOT ====="
           ls -la
-          echo ""
-          echo "===== ALL FILES (no .git) ====="
-          find . -type f ! -path './.git/*' | sort
-          echo ""
           echo "===== COUNT ====="
           find . -type f ! -path './.git/*' | wc -l
+          echo "===== FILES ====="
+          find . -type f ! -path './.git/*' | sort | head -50
 
       - name: Make tar.gz + zip
         run: |
-          set -e
+          set -euo pipefail
 
-          # Create tar (exclude .git and .github only)
-          tar --exclude='./.git' --exclude='./.github' -czf SvmProxmox-Community-Source.tar.gz .
+          # IMPORTANT: write archives to TEMP so tar does not see them while packing
+          TMP="${RUNNER_TEMP}/out"
+          mkdir -p "$TMP"
 
-          # Create zip using Python (most reliable)
-          python3 -c '
+          echo "Creating tar.gz ..."
+          tar \
+            --exclude='./.git' \
+            --exclude='./.github' \
+            --exclude='./.git/*' \
+            --exclude='./.github/*' \
+            -czf "$TMP/SvmProxmox-Community-Source.tar.gz" \
+            .
+
+          echo "Creating zip ..."
+          python3 - <<'PY'
           import os, zipfile
-          exclude = {".git", ".github"}
-          with zipfile.ZipFile("SvmProxmox-Community-Source.zip", "w", zipfile.ZIP_DEFLATED) as z:
+          out = os.path.join(os.environ["RUNNER_TEMP"], "out", "SvmProxmox-Community-Source.zip")
+          exclude_dirs = {".git", ".github"}
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
               for root, dirs, files in os.walk("."):
-                  dirs[:] = [d for d in dirs if d not in exclude]
+                  dirs[:] = [d for d in dirs if d not in exclude_dirs]
                   for f in files:
                       if f.endswith((".tar.gz", ".zip")):
                           continue
                       path = os.path.join(root, f)
                       z.write(path, os.path.relpath(path, "."))
-          print("ZIP created")
-          '
+          print("ZIP OK")
+          PY
+
+          # Copy finished archives into workspace for upload-artifact
+          cp "$TMP/SvmProxmox-Community-Source.tar.gz" .
+          cp "$TMP/SvmProxmox-Community-Source.zip" .
 
           echo "===== ARCHIVES ====="
           ls -lh SvmProxmox-Community-Source.tar.gz SvmProxmox-Community-Source.zip
           echo "===== TAR PREVIEW ====="
           tar -tzf SvmProxmox-Community-Source.tar.gz | head -40
 
-      - name: Upload Artifacts (Download button)
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: SvmProxmox-Source
