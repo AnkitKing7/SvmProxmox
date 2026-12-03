@@ -1,0 +1,79 @@
+# SvmProxmox - GitHub Actions: Build Root-Level Source Archive
+# Place this file at: .github/workflows/unzip.yml  (or release.yml)
+
+name: Build & Release SvmProxmox Source
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:   # Manual run from Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create root-level archives (no wrapper folder)
+        run: |
+          echo "Creating SvmProxmox-Community-Source.tar.gz (files at root)..."
+          tar -czf SvmProxmox-Community-Source.tar.gz \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='*.tar.gz' \
+            --exclude='*.zip' \
+            --exclude='__pycache__' \
+            --exclude='*.pyc' \
+            .
+
+          echo "Creating SvmProxmox-Community-Source.zip (files at root)..."
+          zip -r SvmProxmox-Community-Source.zip . \
+            -x '*.git*' \
+            -x '.github/*' \
+            -x '*.tar.gz' \
+            -x '*.zip' \
+            -x '*__pycache__*' \
+            -x '*.pyc'
+
+          echo "=== Archive contents (first 25 entries) ==="
+          tar -tzf SvmProxmox-Community-Source.tar.gz | head -25
+          echo "..."
+          ls -lh SvmProxmox-Community-Source.tar.gz SvmProxmox-Community-Source.zip
+
+      - name: Upload artifacts (download from Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SvmProxmox-Community-Source
+          path: |
+            SvmProxmox-Community-Source.tar.gz
+            SvmProxmox-Community-Source.zip
+          retention-days: 30
+
+      - name: Create GitHub Release + attach files
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            SvmProxmox-Community-Source.tar.gz
+            SvmProxmox-Community-Source.zip
+          generate_release_notes: true
+          draft: false
+          body: |
+            ## SvmProxmox Community Source
+            
+            **Powered by AnkitCoder**
+            
+            Archives contain all files at the **root** (no wrapper folder).
+            
+            ```bash
+            tar -xzf SvmProxmox-Community-Source.tar.gz
+            # or
+            unzip SvmProxmox-Community-Source.zip
+            ```
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
