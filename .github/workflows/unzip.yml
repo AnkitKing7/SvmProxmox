@@ -23,32 +23,29 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Write archives OUTSIDE the source tree to avoid "file changed as we read it"
           OUT_DIR="${RUNNER_TEMP}/svmproxmox-build"
-          mkdir -p "$OUT_DIR"
+          STAGE_DIR="${RUNNER_TEMP}/svmproxmox-stage"
+          mkdir -p "$OUT_DIR" "$STAGE_DIR"
 
-          echo "Creating SvmProxmox-Community-Source.tar.gz (files at root)..."
-          tar -czf "$OUT_DIR/SvmProxmox-Community-Source.tar.gz" \
-            --exclude='.git' \
-            --exclude='.github' \
+          echo "Staging source files (clean copy)..."
+          # Copy everything except .git and .github into a clean stage directory
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
             --exclude='*.tar.gz' \
             --exclude='*.zip' \
-            --exclude='__pycache__' \
+            --exclude='__pycache__/' \
             --exclude='*.pyc' \
             --exclude='.DS_Store' \
-            .
+            ./ "$STAGE_DIR/"
+
+          echo "Creating SvmProxmox-Community-Source.tar.gz (files at root)..."
+          tar -C "$STAGE_DIR" -czf "$OUT_DIR/SvmProxmox-Community-Source.tar.gz" .
 
           echo "Creating SvmProxmox-Community-Source.zip (files at root)..."
-          zip -r "$OUT_DIR/SvmProxmox-Community-Source.zip" . \
-            -x '*.git*' \
-            -x '.github/*' \
-            -x '*.tar.gz' \
-            -x '*.zip' \
-            -x '*__pycache__*' \
-            -x '*.pyc' \
-            -x '.DS_Store'
+          (cd "$STAGE_DIR" && zip -r "$OUT_DIR/SvmProxmox-Community-Source.zip" .)
 
-          # Copy final archives back to workspace for upload steps
+          # Copy archives into workspace for the upload steps
           cp "$OUT_DIR/SvmProxmox-Community-Source.tar.gz" .
           cp "$OUT_DIR/SvmProxmox-Community-Source.zip" .
 
@@ -56,6 +53,7 @@ jobs:
           tar -tzf SvmProxmox-Community-Source.tar.gz | head -25
           echo "..."
           ls -lh SvmProxmox-Community-Source.tar.gz SvmProxmox-Community-Source.zip
+          echo "=== Done ==="
 
       - name: Upload artifacts (download from Actions tab)
         uses: actions/upload-artifact@v4
