@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d2733"/>
+      <stop offset="100%" stop-color="#131a22"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff9d2e"/>
+      <stop offset="100%" stop-color="#f57c00"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#f57c00" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <!-- Background rounded square -->
+  <rect x="16" y="16" width="480" height="480" rx="96" ry="96" fill="url(#g1)"/>
+  <!-- Hexagon -->
+  <polygon points="256,48 440,154 440,358 256,464 72,358 72,154" fill="none" stroke="url(#g2)" stroke-width="14" filter="url(#glow)"/>
+  <!-- Inner hex -->
+  <polygon points="256,88 404,174 404,338 256,424 108,338 108,174" fill="none" stroke="#2f79b9" stroke-width="4" opacity="0.6" stroke-dasharray="12 8"/>
+  <!-- Letter S -->
+  <path d="M 330 160
+           C 330 120, 290 100, 250 100
+           C 200 100, 170 125, 170 160
+           C 170 195, 200 215, 255 230
+           C 310 245, 345 270, 345 315
+           C 345 360, 310 385, 250 385
+           C 190 385, 155 355, 155 320"
+        fill="none" stroke="url(#g2)" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+</svg>

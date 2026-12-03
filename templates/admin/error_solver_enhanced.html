@@ -1,0 +1,703 @@
+{% extends "admin-base.html" %}
+
+{% block title %}Enhanced Error Solver - {{ panel_name }}{% endblock %}
+{% block header_title %}Enhanced Error Solver{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Enhanced Error Solver</span>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+/* Enhanced Error Solver Styles */
+.error-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    margin-bottom: 1.5rem;
+    overflow: hidden;
+    transition: all 0.3s ease;
+}
+
+.error-card.severity-high {
+    border-left: 4px solid #ef4444;
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.1);
+}
+
+.error-card.severity-medium {
+    border-left: 4px solid #f59e0b;
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.1);
+}
+
+.error-card.severity-low {
+    border-left: 4px solid #10b981;
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.1);
+}
+
+.error-header {
+    padding: 1.25rem;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.error-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.error-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+}
+
+.error-icon.severity-high {
+    background: rgba(239, 68, 68, 0.1);
+    color: #ef4444;
+}
+
+.error-icon.severity-medium {
+    background: rgba(245, 158, 11, 0.1);
+    color: #f59e0b;
+}
+
+.error-icon.severity-low {
+    background: rgba(16, 185, 129, 0.1);
+    color: #10b981;
+}
+
+.error-details h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.error-meta {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+}
+
+.error-actions {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+.btn-solution {
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    color: white;
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-solution:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.btn-auto-solve {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: white;
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-auto-solve:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
+}
+
+.btn-auto-solve:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.btn-auto-solve.solving {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+}
+
+.error-message {
+    padding: 1rem 1.25rem;
+    background: rgba(0, 0, 0, 0.2);
+    border-top: 1px solid var(--border-color);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.875rem;
+    color: #fca5a5;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.solution-panel {
+    display: none;
+    border-top: 1px solid var(--border-color);
+    background: rgba(59, 130, 246, 0.02);
+}
+
+.solution-panel.show {
+    display: block;
+    animation: slideDown 0.3s ease;
+}
+
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.solution-content {
+    padding: 1.25rem;
+}
+
+.solution-section {
+    margin-bottom: 1.5rem;
+}
+
+.solution-section h4 {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.solution-section ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.solution-section li {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.solution-section li:last-child {
+    border-bottom: none;
+}
+
+.step-number {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent-primary);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.command-list {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.875rem;
+}
+
+.command-item {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    color: #a3e635;
+}
+
+.command-item:last-child {
+    border-bottom: none;
+}
+
+.solve-log {
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    margin-top: 1rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.875rem;
+    max-height: 300px;
+    overflow-y: auto;
+    display: none;
+}
+
+.solve-log.show {
+    display: block;
+    animation: slideDown 0.3s ease;
+}
+
+.phase-item {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.phase-item:last-child {
+    border-bottom: none;
+}
+
+.phase-status {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+}
+
+.phase-status.running {
+    background: #f59e0b;
+    color: white;
+    animation: pulse 1.5s infinite;
+}
+
+.phase-status.completed {
+    background: #10b981;
+    color: white;
+}
+
+.phase-status.failed {
+    background: #ef4444;
+    color: white;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+.stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.stat-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+}
+
+.stat-value {
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    line-height: 1;
+}
+
+.stat-label {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+}
+
+.auto-detect-btn {
+    background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+    color: white;
+    border: none;
+    padding: 0.75rem 1.5rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    margin-bottom: 1.5rem;
+}
+
+.auto-detect-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+}
+
+.spinner {
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Stats Bar -->
+<div class="stats-bar">
+    <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(239, 68, 68, 0.1); color: #ef4444;">
+            <i class="fas fa-exclamation-triangle"></i>
+        </div>
+        <div>
+            <div class="stat-value" id="activeErrorCount">{{ unresolved|length }}</div>
+            <div class="stat-label">Active Errors</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(16, 185, 129, 0.1); color: #10b981;">
+            <i class="fas fa-check-circle"></i>
+        </div>
+        <div>
+            <div class="stat-value">{{ resolved|length }}</div>
+            <div class="stat-label">Resolved Today</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(59, 130, 246, 0.1); color: #3b82f6;">
+            <i class="fas fa-robot"></i>
+        </div>
+        <div>
+            <div class="stat-value" id="autoSolveCount">0</div>
+            <div class="stat-label">Auto-Solved</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <button class="auto-detect-btn" onclick="autoDetectErrors()">
+            <i class="fas fa-search" id="detectIcon"></i>
+            <span id="detectText">Auto-Detect Errors</span>
+        </button>
+    </div>
+</div>
+
+<!-- Active Errors -->
+<div id="errorContainer">
+    {% if unresolved %}
+        <h2 style="margin-bottom: 1.5rem; color: var(--text-primary);">
+            <i class="fas fa-exclamation-circle" style="color: #ef4444; margin-right: 0.5rem;"></i>
+            Active Errors ({{ unresolved|length }})
+        </h2>
+        
+        {% for error in unresolved %}
+        <div class="error-card severity-{{ error.get('severity', 'medium') }}" id="errorCard{{ error.id }}">
+            <div class="error-header">
+                <div class="error-info">
+                    <div class="error-icon severity-{{ error.get('severity', 'medium') }}">
+                        <i class="fas fa-{{ error.get('icon', 'exclamation-triangle') }}"></i>
+                    </div>
+                    <div class="error-details">
+                        <h3>{{ error.get('title', error.error_type|title) }} - {{ error.container_name }}</h3>
+                        <div class="error-meta">
+                            <span><i class="fas fa-user"></i> {{ error.owner_username or 'Unknown' }}</span>
+                            <span style="margin-left: 1rem;"><i class="fas fa-clock"></i> {{ error.created_at[:19].replace('T', ' ') }}</span>
+                            {% if error.get('specific_issue') %}
+                            <span style="margin-left: 1rem; color: #f59e0b;"><i class="fas fa-tag"></i> {{ error.specific_issue }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="error-actions">
+                    <button class="btn-solution" onclick="showSolution({{ error.id }})">
+                        <i class="fas fa-lightbulb"></i> Show Solution
+                    </button>
+                    <button class="btn-auto-solve" id="solveBtn{{ error.id }}" onclick="enhancedAutoSolve({{ error.id }})">
+                        <i class="fas fa-magic"></i> Auto Solve
+                    </button>
+                </div>
+            </div>
+            
+            <div class="error-message">{{ error.error_message }}</div>
+            
+            <div class="solution-panel" id="solutionPanel{{ error.id }}">
+                <div class="solution-content" id="solutionContent{{ error.id }}">
+                    <!-- Solution content will be loaded here -->
+                </div>
+            </div>
+            
+            <div class="solve-log" id="solveLog{{ error.id }}">
+                <!-- Solve log will appear here -->
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div style="text-align: center; padding: 4rem 2rem; color: var(--text-muted);">
+            <i class="fas fa-check-circle" style="font-size: 3rem; color: #10b981; margin-bottom: 1rem;"></i>
+            <h3 style="color: var(--text-secondary); margin-bottom: 0.5rem;">No Active Errors</h3>
+            <p>All VPS operations are running smoothly. The system will automatically detect new errors.</p>
+        </div>
+    {% endif %}
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let autoSolveCount = 0;
+
+async function showSolution(errorId) {
+    const panel = document.getElementById('solutionPanel' + errorId);
+    const content = document.getElementById('solutionContent' + errorId);
+    
+    if (panel.classList.contains('show')) {
+        panel.classList.remove('show');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/admin/error-solver/solution/${errorId}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            const solution = data.solution;
+            content.innerHTML = `
+                <div class="solution-section">
+                    <h4><i class="fas fa-info-circle"></i> Problem Description</h4>
+                    <p style="color: var(--text-secondary); line-height: 1.6;">${solution.description}</p>
+                    ${solution.specific_issue ? `
+                        <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 1rem; margin-top: 1rem;">
+                            <strong style="color: #f59e0b;">Specific Issue Detected:</strong> ${solution.specific_issue}<br>
+                            <strong style="color: #f59e0b;">Recommended Fix:</strong> ${solution.specific_fix}
+                        </div>
+                    ` : ''}
+                </div>
+                
+                <div class="solution-section">
+                    <h4><i class="fas fa-search"></i> Diagnosis Steps</h4>
+                    <ul>
+                        ${solution.diagnosis_steps.map((step, index) => `
+                            <li>
+                                <span class="step-number">${index + 1}</span>
+                                <span>${step}</span>
+                            </li>
+                        `).join('')}
+                    </ul>
+                </div>
+                
+                <div class="solution-section">
+                    <h4><i class="fas fa-tools"></i> Solution Steps</h4>
+                    <ul>
+                        ${solution.solution_steps.map((step, index) => `
+                            <li>
+                                <span class="step-number">${index + 1}</span>
+                                <span>${step}</span>
+                            </li>
+                        `).join('')}
+                    </ul>
+                </div>
+                
+                <div class="solution-section">
+                    <h4><i class="fas fa-terminal"></i> Commands to Execute</h4>
+                    <div class="command-list">
+                        ${solution.commands.map(cmd => `
+                            <div class="command-item">$ ${cmd}</div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            panel.classList.add('show');
+        }
+    } catch (error) {
+        content.innerHTML = '<p style="color: #ef4444;">Failed to load solution information.</p>';
+        panel.classList.add('show');
+    }
+}
+
+async function enhancedAutoSolve(errorId) {
+    const btn = document.getElementById('solveBtn' + errorId);
+    const logEl = document.getElementById('solveLog' + errorId);
+    
+    btn.disabled = true;
+    btn.classList.add('solving');
+    btn.innerHTML = '<i class="fas fa-spinner spinner"></i> Solving...';
+    
+    logEl.innerHTML = '<div style="color: #f59e0b;">Starting enhanced auto-solve process...</div>';
+    logEl.classList.add('show');
+    
+    try {
+        const response = await fetch(`/admin/error-solver/enhanced-solve/${errorId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await response.json();
+        
+        if (data.success) {
+            displaySolveLog(logEl, data.solve_log);
+            btn.classList.remove('solving');
+            btn.classList.add('solved');
+            btn.innerHTML = '<i class="fas fa-check"></i> Solved!';
+            btn.style.background = 'linear-gradient(135deg, #10b981, #059669)';
+            
+            autoSolveCount++;
+            document.getElementById('autoSolveCount').textContent = autoSolveCount;
+            
+            // Remove the error card after a delay
+            setTimeout(() => {
+                const card = document.getElementById('errorCard' + errorId);
+                if (card) {
+                    card.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+                    card.style.opacity = '0';
+                    card.style.transform = 'scale(0.95)';
+                    setTimeout(() => {
+                        card.remove();
+                        updateErrorCount();
+                    }, 500);
+                }
+            }, 2000);
+        } else {
+            displaySolveLog(logEl, data.solve_log);
+            logEl.innerHTML += `<div style="color: #ef4444; margin-top: 1rem;">Error: ${data.error}</div>`;
+            btn.classList.remove('solving');
+            btn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Failed - Retry';
+            btn.disabled = false;
+        }
+    } catch (error) {
+        logEl.innerHTML += `<div style="color: #ef4444;">Network error: ${error.message}</div>`;
+        btn.classList.remove('solving');
+        btn.innerHTML = '<i class="fas fa-magic"></i> Auto Solve';
+        btn.disabled = false;
+    }
+}
+
+function displaySolveLog(logEl, solveLog) {
+    let html = '';
+    
+    if (solveLog.phases && solveLog.phases.length > 0) {
+        html += '<div style="color: #3b82f6; font-weight: bold; margin-bottom: 1rem;">Execution Phases:</div>';
+        solveLog.phases.forEach(phase => {
+            html += `
+                <div class="phase-item">
+                    <div class="phase-status ${phase.status}">
+                        ${phase.status === 'completed' ? '<i class="fas fa-check"></i>' : 
+                          phase.status === 'failed' ? '<i class="fas fa-times"></i>' : 
+                          '<i class="fas fa-spinner spinner"></i>'}
+                    </div>
+                    <div>
+                        <strong>${phase.name}</strong>: ${phase.description}
+                        ${phase.details ? `<br><small style="color: var(--text-muted);">${phase.details}</small>` : ''}
+                    </div>
+                </div>
+            `;
+        });
+    }
+    
+    if (solveLog.commands_executed && solveLog.commands_executed.length > 0) {
+        html += '<div style="color: #10b981; font-weight: bold; margin: 1rem 0;">Commands Executed:</div>';
+        solveLog.commands_executed.forEach(cmd => {
+            html += `
+                <div style="margin-bottom: 0.5rem;">
+                    <div style="color: #a3e635;">$ ${cmd.command}</div>
+                    <div style="color: ${cmd.success ? '#10b981' : '#ef4444'}; font-size: 0.875rem; margin-left: 1rem;">
+                        ${cmd.result}
+                    </div>
+                </div>
+            `;
+        });
+    }
+    
+    logEl.innerHTML = html;
+}
+
+async function autoDetectErrors() {
+    const btn = document.querySelector('.auto-detect-btn');
+    const icon = document.getElementById('detectIcon');
+    const text = document.getElementById('detectText');
+    
+    btn.disabled = true;
+    icon.className = 'fas fa-spinner spinner';
+    text.textContent = 'Detecting...';
+    
+    try {
+        const response = await fetch('/admin/error-solver/auto-detect', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await response.json();
+        
+        if (data.success) {
+            text.textContent = `Found ${data.detected_count} issues`;
+            if (data.detected_count > 0) {
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                setTimeout(() => {
+                    icon.className = 'fas fa-search';
+                    text.textContent = 'Auto-Detect Errors';
+                    btn.disabled = false;
+                }, 2000);
+            }
+        } else {
+            text.textContent = 'Detection failed';
+            setTimeout(() => {
+                icon.className = 'fas fa-search';
+                text.textContent = 'Auto-Detect Errors';
+                btn.disabled = false;
+            }, 2000);
+        }
+    } catch (error) {
+        text.textContent = 'Detection failed';
+        setTimeout(() => {
+            icon.className = 'fas fa-search';
+            text.textContent = 'Auto-Detect Errors';
+            btn.disabled = false;
+        }, 2000);
+    }
+}
+
+function updateErrorCount() {
+    const remaining = document.querySelectorAll('.error-card').length;
+    document.getElementById('activeErrorCount').textContent = remaining;
+    
+    if (remaining === 0) {
+        document.getElementById('errorContainer').innerHTML = `
+            <div style="text-align: center; padding: 4rem 2rem; color: var(--text-muted);">
+                <i class="fas fa-check-circle" style="font-size: 3rem; color: #10b981; margin-bottom: 1rem;"></i>
+                <h3 style="color: var(--text-secondary); margin-bottom: 0.5rem;">All Errors Resolved!</h3>
+                <p>Excellent work! All VPS errors have been successfully resolved.</p>
+            </div>
+        `;
+    }
+}
+
+// Auto-refresh every 30 seconds
+setInterval(() => {
+    if (document.querySelectorAll('.error-card').length > 0) {
+        location.reload();
+    }
+}, 30000);
+</script>
+{% endblock %}

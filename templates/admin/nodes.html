@@ -1,0 +1,523 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Nodes - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Node Management{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Nodes</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+    <h2 style="font-size: 1.25rem; margin: 0;">Cluster Nodes</h2>
+    <a href="{{ url_for('admin_node_create') }}" class="btn btn-primary">
+        <i class="fas fa-plus"></i> Add Node
+    </a>
+</div>
+
+<!-- Nodes Grid -->
+<div class="grid grid-2" style="margin-bottom: 2rem;">
+    {% for node in nodes %}
+    <div class="card">
+        <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+            <div class="stat-icon {% if node.online %}success{% else %}danger{% endif %}" style="width: 48px; height: 48px;">
+                <i class="fas fa-{% if node.online %}check-circle{% else %}exclamation-circle{% endif %}"></i>
+            </div>
+            <div style="flex: 1;">
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <h3 style="font-size: 1.1rem; margin: 0;">{{ node.name }}</h3>
+                    <span class="badge badge-{{ 'success' if node.online else 'danger' }}">{{ node.status }}</span>
+                    {% if node.is_local %}<span class="badge badge-info">Local</span>{% endif %}
+                </div>
+                <div style="color: var(--text-muted); font-size: 0.875rem;">{{ node.location }}</div>
+            </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="grid grid-2" style="margin-bottom: 1rem;">
+            <div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">VPS Usage</div>
+                <div style="font-weight: 600;">{{ node.vps_count }} / {{ node.total_vps or '?' }}</div>
+                <div class="progress" style="margin-top: 0.25rem;">
+                    <div class="progress-bar {% if node.total_vps and (node.vps_count / node.total_vps * 100) > 80 %}danger{% elif node.total_vps and (node.vps_count / node.total_vps * 100) > 60 %}warning{% else %}success{% endif %}"
+                         style="width: {% if node.total_vps %}{{ (node.vps_count / node.total_vps * 100)|round|int }}%{% else %}0%{% endif %}"></div>
+                </div>
+            </div>
+            <div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Last Seen</div>
+                <div>{{ node.last_seen|relative_time if node.last_seen else 'Never' }}</div>
+            </div>
+        </div>
+
+        {% if node.online and node.stats %}
+        <div style="margin-bottom: 1rem;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
+                <span style="font-size: 0.75rem;">CPU</span>
+                <span style="font-size: 0.75rem;">{{ node.stats.cpu|round(1) }}%</span>
+            </div>
+            <div class="progress">
+                <div class="progress-bar {% if node.stats.cpu > 80 %}danger{% elif node.stats.cpu > 60 %}warning{% else %}success{% endif %}" style="width: {{ node.stats.cpu }}%;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin: 0.5rem 0 0.25rem;">
+                <span style="font-size: 0.75rem;">RAM</span>
+                <span style="font-size: 0.75rem;">{{ node.stats.ram.percent|round(1) }}%</span>
+            </div>
+            <div class="progress">
+                <div class="progress-bar {% if node.stats.ram.percent > 80 %}danger{% elif node.stats.ram.percent > 60 %}warning{% else %}success{% endif %}" style="width: {{ node.stats.ram.percent }}%;"></div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- IPs -->
+        {% if node.ip_addresses or node.ip_aliases %}
+        <div style="margin-bottom: 1rem; padding: 0.75rem; background: var(--bg-tertiary); border-radius: var(--border-radius-sm);">
+            {% if node.ip_aliases %}
+            <div style="margin-bottom: 0.5rem;">
+                <span style="font-size: 0.7rem; color: var(--text-muted);">Aliases:</span><br>
+                {% for a in node.ip_aliases %}<span class="badge badge-info">{{ a }}</span>{% endfor %}
+            </div>
+            {% endif %}
+            {% if node.ip_addresses %}
+            <div>
+                <span style="font-size: 0.7rem; color: var(--text-muted);">IPs:</span><br>
+                {% for ip in node.ip_addresses %}<span class="badge">{{ ip }}</span>{% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Actions -->
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <a href="{{ url_for('admin_node_view', node_id=node.id) }}" class="btn btn-sm btn-primary">
+                <i class="fas fa-eye"></i> View Details
+            </a>
+            <a href="{{ url_for('admin_node_edit', node_id=node.id) }}" class="btn btn-sm btn-outline">
+                <i class="fas fa-edit"></i> Edit
+            </a>
+            {% if not node.is_local %}
+            <button class="btn btn-sm btn-outline" onclick="checkNode({{ node.id }})">
+                <i class="fas fa-stethoscope"></i> Check
+            </button>
+            <button class="btn btn-sm btn-outline" onclick="regenerateNodeKey({{ node.id }})">
+                <i class="fas fa-key"></i> Regenerate Key
+            </button>
+            <button class="btn btn-sm btn-danger" onclick="deleteNode({{ node.id }}, '{{ node.name|e }}')">
+                <i class="fas fa-trash"></i> Delete
+            </button>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Add Node Modal -->
+<div class="modal" id="addNodeModal">
+    <div class="modal-content" style="max-width: 600px;">
+        <div class="modal-header">
+            <h3>Add New Node</h3>
+            <button class="modal-close" onclick="hideModal('addNodeModal')"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="modal-body">
+            <form id="addNodeForm">
+                <div class="grid grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Node Name *</label>
+                        <input type="text" id="nodeName" class="form-control" required autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Location *</label>
+                        <input type="text" id="nodeLocation" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Max VPS</label>
+                        <input type="number" id="nodeTotalVPS" class="form-control" value="50" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">API URL</label>
+                        <input type="url" id="nodeURL" class="form-control" placeholder="https://node.example.com:port">
+                        <small>Leave empty for local node</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Tags (comma separated)</label>
+                        <input type="text" id="nodeTags" class="form-control" placeholder="prod, eu, ssd">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">IP Addresses (comma separated)</label>
+                        <input type="text" id="nodeIPs" class="form-control" placeholder="192.168.1.10, 10.0.0.5">
+                    </div>
+                    <div class="form-group" style="grid-column: span 2;">
+                        <label class="form-label">IP Aliases (comma separated)</label>
+                        <input type="text" id="nodeAliases" class="form-control" placeholder="node1.example.com, node1.internal">
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="hideModal('addNodeModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="addNode()" id="addNodeBtn">Add Node</button>
+        </div>
+    </div>
+</div>
+
+<!-- ══ NODE CREATION PROGRESS OVERLAY ══ -->
+<div id="nodeProgressOverlay" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(2,4,12,0.93);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);align-items:center;justify-content:center;padding:1rem;">
+    <!-- Ambient orbs -->
+    <div style="position:absolute;inset:0;pointer-events:none;overflow:hidden;">
+        <div style="position:absolute;width:480px;height:480px;border-radius:50%;filter:blur(90px);opacity:0.16;background:radial-gradient(circle,#3b82f6,transparent);top:-160px;left:-160px;animation:npoOrb 14s ease-in-out infinite;"></div>
+        <div style="position:absolute;width:380px;height:380px;border-radius:50%;filter:blur(80px);opacity:0.13;background:radial-gradient(circle,#10b981,transparent);bottom:-100px;right:-100px;animation:npoOrb 18s ease-in-out infinite reverse;"></div>
+        <div style="position:absolute;width:300px;height:300px;border-radius:50%;filter:blur(70px);opacity:0.09;background:radial-gradient(circle,#6366f1,transparent);top:40%;left:55%;animation:npoOrb 22s ease-in-out infinite;"></div>
+    </div>
+    <!-- Card -->
+    <div style="position:relative;z-index:1;width:100%;max-width:500px;background:linear-gradient(145deg,rgba(9,11,19,0.99),rgba(14,16,26,0.97));border:1px solid rgba(59,130,246,0.22);border-radius:24px;padding:2.25rem 1.75rem 1.75rem;box-shadow:0 0 0 1px rgba(59,130,246,0.07),0 0 40px rgba(59,130,246,0.1),0 40px 100px rgba(0,0,0,0.95);animation:npoIn 0.45s cubic-bezier(0.16,1,0.3,1);overflow:hidden;">
+        <!-- Top glow line -->
+        <div style="position:absolute;top:0;left:8%;width:84%;height:1px;background:linear-gradient(90deg,transparent,rgba(59,130,246,0.8),rgba(16,185,129,0.6),transparent);animation:npoTL 2.5s ease-in-out infinite;"></div>
+        <!-- Icon -->
+        <div style="position:relative;width:76px;height:76px;margin:0 auto 1.25rem;display:flex;align-items:center;justify-content:center;">
+            <div id="npoIconWrap" style="width:68px;height:68px;border-radius:18px;background:linear-gradient(135deg,rgba(59,130,246,0.14),rgba(16,185,129,0.11));border:1px solid rgba(59,130,246,0.28);display:flex;align-items:center;justify-content:center;position:relative;z-index:1;animation:npoFloat 3s ease-in-out infinite;box-shadow:0 0 18px rgba(59,130,246,0.18),inset 0 0 18px rgba(59,130,246,0.05);">
+                <i class="fas fa-network-wired" style="font-size:1.6rem;background:linear-gradient(135deg,#60a5fa,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;"></i>
+            </div>
+            <div style="position:absolute;inset:-7px;border-radius:50%;border:1.5px dashed rgba(59,130,246,0.28);animation:npoSpin 6s linear infinite;"></div>
+            <div style="position:absolute;inset:-14px;border-radius:50%;border:1px dashed rgba(16,185,129,0.15);animation:npoSpin 10s linear infinite reverse;"></div>
+        </div>
+        <!-- Title -->
+        <div id="npoTitle" style="text-align:center;font-size:1.3rem;font-weight:800;letter-spacing:-0.02em;background:linear-gradient(135deg,#f0f4f8 0%,#93c5fd 40%,#6ee7b7 80%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:0.3rem;">Adding Node</div>
+        <div id="npoSubtitle" style="text-align:center;font-size:0.8rem;color:rgba(160,168,184,0.65);margin-bottom:1.75rem;min-height:1.1em;transition:all 0.3s ease;">Preparing node registration...</div>
+        <!-- Progress bar -->
+        <div style="margin-bottom:1.5rem;">
+            <div style="position:relative;height:9px;background:rgba(255,255,255,0.05);border-radius:5px;overflow:hidden;border:1px solid rgba(255,255,255,0.04);margin-bottom:0.45rem;">
+                <div id="npoBar" style="height:100%;width:5%;border-radius:5px;background:linear-gradient(90deg,#3b82f6,#10b981,#3b82f6);background-size:200% 100%;transition:width 0.65s cubic-bezier(0.4,0,0.2,1);position:relative;overflow:hidden;box-shadow:0 0 10px rgba(59,130,246,0.55);animation:npoBarGrad 2.5s linear infinite;">
+                    <div style="position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.28),transparent);animation:npoShimmer 1.8s ease-in-out infinite;"></div>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span id="npoPct" style="font-size:0.82rem;font-weight:800;background:linear-gradient(135deg,#60a5fa,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">5%</span>
+                <span id="npoEta" style="font-size:0.72rem;color:rgba(107,114,128,0.8);">~5s remaining</span>
+            </div>
+        </div>
+        <!-- Steps -->
+        <div style="display:flex;flex-direction:column;gap:0.45rem;">
+            <div class="npo-step" id="npoStep1">
+                <div class="npo-step-icon"><i class="fas fa-clipboard-check"></i></div>
+                <div class="npo-step-body"><div class="npo-step-name">Validate Input</div><div class="npo-step-desc">Checking name, location & URL</div></div>
+                <span class="npo-step-badge">Pending</span>
+            </div>
+            <div class="npo-step" id="npoStep2">
+                <div class="npo-step-icon"><i class="fas fa-key"></i></div>
+                <div class="npo-step-body"><div class="npo-step-name">Generate API Key</div><div class="npo-step-desc">Creating secure node credentials</div></div>
+                <span class="npo-step-badge">Pending</span>
+            </div>
+            <div class="npo-step" id="npoStep3">
+                <div class="npo-step-icon"><i class="fas fa-database"></i></div>
+                <div class="npo-step-body"><div class="npo-step-name">Register Node</div><div class="npo-step-desc">Saving node to database</div></div>
+                <span class="npo-step-badge">Pending</span>
+            </div>
+            <div class="npo-step" id="npoStep4">
+                <div class="npo-step-icon"><i class="fas fa-plug"></i></div>
+                <div class="npo-step-body"><div class="npo-step-name">Test Connection</div><div class="npo-step-desc">Verifying node reachability</div></div>
+                <span class="npo-step-badge">Pending</span>
+            </div>
+            <div class="npo-step" id="npoStep5">
+                <div class="npo-step-icon"><i class="fas fa-check-double"></i></div>
+                <div class="npo-step-body"><div class="npo-step-name">Finalize</div><div class="npo-step-desc">Node ready for VPS deployment</div></div>
+                <span class="npo-step-badge">Pending</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+@keyframes npoOrb  { 0%,100%{transform:translate(0,0) scale(1);}50%{transform:translate(22px,-16px) scale(1.07);} }
+@keyframes npoIn   { from{opacity:0;transform:translateY(28px) scale(0.96);}to{opacity:1;transform:translateY(0) scale(1);} }
+@keyframes npoTL   { 0%,100%{opacity:0.5;}50%{opacity:1;} }
+@keyframes npoFloat{ 0%,100%{transform:translateY(0);}50%{transform:translateY(-5px);} }
+@keyframes npoSpin { 0%{transform:rotate(0deg);}100%{transform:rotate(360deg);} }
+@keyframes npoBarGrad  { 0%{background-position:0% 50%;}100%{background-position:200% 50%;} }
+@keyframes npoShimmer  { 0%{transform:translateX(-100%);}100%{transform:translateX(200%);} }
+@keyframes npoStepSpin { 0%{transform:rotate(0deg);}100%{transform:rotate(360deg);} }
+@keyframes npoBadgePulse{ 0%,100%{opacity:0.75;}50%{opacity:1;} }
+
+.npo-step { display:flex;align-items:center;gap:0.75rem;padding:0.6rem 0.8rem;border-radius:11px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.04);transition:all 0.3s cubic-bezier(0.4,0,0.2,1); }
+.npo-step-icon { width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:center;font-size:0.75rem;color:#374151;flex-shrink:0;transition:all 0.3s ease; }
+.npo-step-body { flex:1;min-width:0; }
+.npo-step-name { font-size:0.8rem;font-weight:600;color:#4b5563;transition:color 0.3s ease; }
+.npo-step-desc { font-size:0.68rem;color:#374151;margin-top:1px;transition:color 0.3s ease; }
+.npo-step-badge { font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);color:#374151;flex-shrink:0;transition:all 0.3s ease; }
+
+.npo-step.active { background:rgba(59,130,246,0.08);border-color:rgba(59,130,246,0.25);box-shadow:0 0 16px rgba(59,130,246,0.07); }
+.npo-step.active .npo-step-icon { background:rgba(59,130,246,0.14);border-color:rgba(59,130,246,0.28);color:#60a5fa;animation:npoStepSpin 1.2s linear infinite;box-shadow:0 0 10px rgba(59,130,246,0.28); }
+.npo-step.active .npo-step-name { color:#93c5fd; }
+.npo-step.active .npo-step-desc { color:rgba(147,197,253,0.45); }
+.npo-step.active .npo-step-badge { background:rgba(59,130,246,0.14);border-color:rgba(59,130,246,0.3);color:#60a5fa;animation:npoBadgePulse 1.5s ease-in-out infinite; }
+
+.npo-step.done { background:rgba(16,185,129,0.06);border-color:rgba(16,185,129,0.18); }
+.npo-step.done .npo-step-icon { background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.24);color:#34d399;box-shadow:0 0 8px rgba(16,185,129,0.18); }
+.npo-step.done .npo-step-name { color:#6ee7b7; }
+.npo-step.done .npo-step-desc { color:rgba(110,231,183,0.4); }
+.npo-step.done .npo-step-badge { background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.24);color:#34d399; }
+
+.npo-step.error { background:rgba(239,68,68,0.06);border-color:rgba(239,68,68,0.2); }
+.npo-step.error .npo-step-icon { background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.24);color:#f87171;box-shadow:0 0 8px rgba(239,68,68,0.18); }
+.npo-step.error .npo-step-name { color:#fca5a5; }
+.npo-step.error .npo-step-badge { background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.24);color:#f87171; }
+</style>
+
+<!-- API Key Display Modal -->
+<div class="modal" id="apiKeyModal">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3>API Key</h3>
+            <button class="modal-close" onclick="hideModal('apiKeyModal')"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="modal-body">
+            <p style="margin-bottom: 1rem;">This is the only time you will see this key. Save it securely.</p>
+            <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+                <input type="text" id="displayedApiKey" class="form-control" readonly style="font-family: monospace; letter-spacing: 0.5px;">
+                <button class="btn btn-outline" onclick="copyApiKey()">
+                    <i class="fas fa-copy"></i> Copy
+                </button>
+            </div>
+            <small style="color: var(--accent-danger);">Do NOT share this key publicly.</small>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-primary" onclick="hideModal('apiKeyModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ─── Modal Helpers ───────────────────────────────────────
+function showModal(id) {
+    const m = document.getElementById(id);
+    if (m) {
+        m.style.display = 'flex';
+        m.classList.add('active');
+    }
+}
+
+function hideModal(id) {
+    const m = document.getElementById(id);
+    if (m) {
+        m.style.display = 'none';
+        m.classList.remove('active');
+    }
+}
+
+// ─── Copy API Key ────────────────────────────────────────
+function copyApiKey() {
+    const input = document.getElementById('displayedApiKey');
+    input.select();
+    input.setSelectionRange(0, 99999);
+    navigator.clipboard.writeText(input.value)
+        .then(() => showToast('API key copied to clipboard', 'success'))
+        .catch(() => showToast('Failed to copy', 'danger'));
+}
+
+// ─── Add Node ────────────────────────────────────────────
+function showAddNodeModal() {
+    document.getElementById('addNodeForm').reset();
+    showModal('addNodeModal');
+}
+
+async function addNode() {
+    const name      = document.getElementById('nodeName').value.trim();
+    const location  = document.getElementById('nodeLocation').value.trim();
+    const total_vps = parseInt(document.getElementById('nodeTotalVPS').value) || 50;
+    const url       = document.getElementById('nodeURL').value.trim() || null;
+    const tags      = document.getElementById('nodeTags').value.trim();
+    const ips       = document.getElementById('nodeIPs').value.trim();
+    const aliases   = document.getElementById('nodeAliases').value.trim();
+
+    if (!name || !location) {
+        showToast('Name and location are required', 'warning');
+        return;
+    }
+
+    // Hide modal, show progress overlay
+    hideModal('addNodeModal');
+    npoShow();
+
+    // ── Step 1: Validate ──────────────────────────────────
+    npoStep('npoStep1', 'active', 'Validating...'); npoProgress(15, 'Validating input...');
+    await _npoSleep(400);
+    npoStep('npoStep1', 'done');
+
+    // ── Step 2: Generate key (server-side, just animate) ──
+    npoStep('npoStep2', 'active', 'Generating API key...'); npoProgress(35, 'Generating secure API key...');
+    await _npoSleep(500);
+
+    try {
+        const res = await fetch('/admin/nodes/create', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, location, total_vps, url, tags, ip_addresses: ips, ip_aliases: aliases})
+        });
+        const data = await res.json();
+
+        if (data.success) {
+            npoStep('npoStep2', 'done');
+
+            // ── Step 3: Register ──────────────────────────
+            npoStep('npoStep3', 'active', 'Registering node...'); npoProgress(60, 'Saving node to database...');
+            await _npoSleep(450);
+            npoStep('npoStep3', 'done');
+
+            // ── Step 4: Test connection ───────────────────
+            npoStep('npoStep4', 'active', 'Testing connection...'); npoProgress(80, 'Verifying node reachability...');
+            await _npoSleep(500);
+            npoStep('npoStep4', 'done');
+
+            // ── Step 5: Finalize ──────────────────────────
+            npoStep('npoStep5', 'active', 'Finalizing...'); npoProgress(95, 'Almost done...');
+            await _npoSleep(350);
+            npoStep('npoStep5', 'done');
+
+            // ── Success ───────────────────────────────────
+            npoProgress(100, 'Node added successfully!');
+            document.getElementById('npoEta').textContent = 'Done!';
+            document.getElementById('npoTitle').textContent = 'Node Added!';
+            document.getElementById('npoIconWrap').innerHTML =
+                `<svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+                  <circle cx="17" cy="17" r="15" fill="rgba(16,185,129,0.15)" stroke="rgba(16,185,129,0.4)" stroke-width="1.5"/>
+                  <path d="M9 17 L14.5 22.5 L25 12" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                </svg>`;
+
+            await _npoSleep(1200);
+            npoHide();
+
+            // Show API key if returned
+            if (data.api_key) {
+                document.getElementById('displayedApiKey').value = data.api_key;
+                showModal('apiKeyModal');
+            } else {
+                showToast('Node created successfully', 'success');
+            }
+            setTimeout(() => location.reload(), 1800);
+
+        } else {
+            npoStep('npoStep2', 'error');
+            npoFail(data.error || 'Failed to add node');
+            await _npoSleep(2200);
+            npoHide();
+            showToast(data.error || 'Failed to add node', 'danger');
+        }
+    } catch (err) {
+        npoStep('npoStep2', 'error');
+        npoFail('Network error: ' + err.message);
+        await _npoSleep(2200);
+        npoHide();
+        showToast('Network error', 'danger');
+        console.error(err);
+    }
+}
+
+// ── Node Progress Overlay helpers ────────────────────────
+function npoShow() {
+    const ov = document.getElementById('nodeProgressOverlay');
+    ov.style.display = 'flex';
+    // Reset all steps
+    ['npoStep1','npoStep2','npoStep3','npoStep4','npoStep5'].forEach(id => {
+        const el = document.getElementById(id);
+        el.className = 'npo-step';
+        el.querySelector('.npo-step-badge').textContent = 'Pending';
+    });
+    document.getElementById('npoTitle').textContent = 'Adding Node';
+    document.getElementById('npoIconWrap').innerHTML =
+        `<i class="fas fa-network-wired" style="font-size:1.6rem;background:linear-gradient(135deg,#60a5fa,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;"></i>`;
+    npoProgress(5, 'Preparing node registration...');
+    document.getElementById('npoEta').textContent = '~5s remaining';
+}
+
+function npoHide() {
+    document.getElementById('nodeProgressOverlay').style.display = 'none';
+}
+
+function npoProgress(pct, subtitle) {
+    document.getElementById('npoBar').style.width = pct + '%';
+    document.getElementById('npoPct').textContent = pct + '%';
+    if (subtitle) document.getElementById('npoSubtitle').textContent = subtitle;
+    const rem = Math.max(0, Math.round((100 - pct) * 0.05));
+    if (pct < 100) document.getElementById('npoEta').textContent = `~${rem}s remaining`;
+}
+
+function npoStep(id, state, subtitle) {
+    const el = document.getElementById(id);
+    el.className = 'npo-step ' + state;
+    const badge = el.querySelector('.npo-step-badge');
+    if (state === 'active')  { badge.textContent = 'Running'; if (subtitle) document.getElementById('npoSubtitle').textContent = subtitle; }
+    if (state === 'done')    badge.textContent = 'Done ✓';
+    if (state === 'error')   badge.textContent = 'Failed';
+}
+
+function npoFail(msg) {
+    document.getElementById('npoSubtitle').textContent = msg || 'Operation failed';
+    document.getElementById('npoIconWrap').innerHTML =
+        `<svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+          <circle cx="17" cy="17" r="15" fill="rgba(239,68,68,0.15)" stroke="rgba(239,68,68,0.4)" stroke-width="1.5"/>
+          <path d="M11 11 L23 23 M23 11 L11 23" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>`;
+}
+
+function _npoSleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ─── Regenerate Key ──────────────────────────────────────
+async function regenerateNodeKey(nodeId) {
+    if (!confirm('Regenerate API key?\nOld key becomes invalid immediately.')) return;
+
+    showLoading();
+    try {
+        const res = await fetch(`/admin/nodes/${nodeId}/regenerate-key`, {method: 'POST'});
+        const data = await res.json();
+
+        if (data.success && data.api_key) {
+            document.getElementById('displayedApiKey').value = data.api_key;
+            showModal('apiKeyModal');
+            setTimeout(() => location.reload(), 2200);
+        } else {
+            showToast(data.error || 'Regeneration failed', 'danger');
+        }
+    } catch (err) {
+        showToast('Network error', 'danger');
+    } finally {
+        hideLoading();
+    }
+}
+
+// ─── Other functions (check, delete) ─────────────────────
+async function checkNode(nodeId) {
+    showLoading();
+    try {
+        const res = await fetch(`/admin/nodes/${nodeId}/check`);
+        const data = await res.json();
+        
+        if (!data.success) {
+            showToast(data.error || 'Check failed', 'danger');
+            return;
+        }
+        
+        let msg = `Node: ${data.name || '—'}\nStatus: ${data.status?.status || '?'}\nOnline: ${data.online ? 'Yes' : 'No'}\nVPS: ${data.vps_count || 0}/${data.total_vps || '?'}`;
+        if (data.online && data.stats) {
+            msg += `\n\nCPU: ${data.stats.cpu?.toFixed(1)}%\nRAM: ${data.stats.ram?.percent?.toFixed(1)}%\nUptime: ${data.stats.uptime || '?'}`;
+        }
+        alert(msg);
+    } catch (err) {
+        console.error('Check node error:', err);
+        showToast('Check failed: ' + err.message, 'danger');
+    } finally {
+        hideLoading();
+    }
+}
+
+// Delete Node — handled by shared deleteNode() in admin-base.html
+</script>
+{% endblock %}

@@ -1,0 +1,655 @@
+{% extends "base.html" %}
+
+{% block title %}Create New VPS - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Create New VPS{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_vps') }}" class="breadcrumb-item">VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Create</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">
+            <i class="fas fa-plus-circle"></i>
+            New Virtual Private Server
+        </h3>
+    </div>
+
+    <form id="createVPSForm">
+        <div class="grid grid-2">
+            <div class="form-group">
+                <label class="form-label">Owner <span style="color: var(--accent-danger);">*</span></label>
+                <select id="user_id" class="form-control" required>
+                    <option value="">Select user...</option>
+                    {% for user in users %}
+                    <option value="{{ user.id }}" {% if request.args.user_id == user.id|string %}selected{% endif %}>
+                        {{ user.username }} ({{ user.email }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Node <span style="color: var(--accent-danger);">*</span></label>
+                <select id="node_id" class="form-control" required>
+                    <option value="">Select node...</option>
+                    {% for node in nodes %}
+                    <option value="{{ node.id }}">
+                        {{ node.name }} ({{ node.location }}) - {{ node.used_vps }}/{{ node.total_vps }} VPS
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Hostname</label>
+                <input type="text" id="hostname" class="form-control" placeholder="e.g., my-vps-01">
+                <small style="color: var(--text-muted);">Leave blank for auto-generated name</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Operating System <span style="color: var(--accent-danger);">*</span></label>
+                <select id="os_version" class="form-control" required>
+                    {% for os in os_options %}
+                    <option value="{{ os.value }}" {% if loop.index == 1 %}selected{% endif %}>
+                        {{ os.label }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">CPU Cores <span style="color: var(--accent-danger);">*</span></label>
+                <input type="number" id="cpu" class="form-control" value="2" min="1" max="64" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">RAM (GB) <span style="color: var(--accent-danger);">*</span></label>
+                <input type="number" id="ram" class="form-control" value="2" min="1" max="128" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Disk (GB) <span style="color: var(--accent-danger);">*</span></label>
+                <input type="number" id="disk" class="form-control" value="20" min="5" max="2000" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">IP Address</label>
+                <input type="text" id="ip_address" class="form-control" placeholder="e.g., 10.0.0.100">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">IP Alias (Display)</label>
+                <input type="text" id="ip_alias" class="form-control" placeholder="e.g., vps1.example.com">
+            </div>
+        </div>
+
+        <!-- Auto-Backup Settings -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-secondary); border-radius: var(--border-radius-sm); border: 1px solid rgba(16,185,129,0.25);">
+            <h4 style="margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; color: var(--accent-success);">
+                <i class="fas fa-history"></i>
+                Auto-Backup Settings
+            </h4>
+            <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                    <input type="checkbox" id="auto_backup_enabled" style="width: auto; margin: 0; accent-color: var(--accent-success);">
+                    Enable Auto-Backup (LXC Snapshot every 5 minutes)
+                </label>
+                <small style="color: var(--text-muted); display: block; margin-top: 0.4rem;">
+                    When enabled, an LXC snapshot is automatically taken every 5 minutes. Runs in a background thread — zero panel lag.
+                </small>
+            </div>
+        </div>
+
+        <!-- KVM / Virtualisation Settings -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-secondary); border-radius: var(--border-radius-sm); border: 1px solid rgba(139,92,246,0.3);" id="kvmSection">
+            <h4 style="margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem; color: #a78bfa;">
+                <i class="fas fa-microchip"></i>
+                KVM / Virtualisation
+            </h4>
+
+            <!-- Toggle row -->
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+                <div>
+                    <div style="font-size:0.9rem;font-weight:600;color:var(--text-primary);margin-bottom:3px;">Enable KVM Hardware Virtualisation</div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);">
+                        Allows the container to run nested VMs (QEMU/KVM). Requires host CPU with VT-x / AMD-V support.
+                    </div>
+                </div>
+                <!-- Pill toggle -->
+                <label id="kvmToggleLabel" style="position:relative;display:inline-flex;align-items:center;cursor:pointer;flex-shrink:0;">
+                    <input type="checkbox" id="kvm_enabled" style="opacity:0;width:0;height:0;position:absolute;">
+                    <div id="kvmPill" style="width:52px;height:28px;border-radius:14px;background:var(--bg-tertiary);border:1px solid var(--border-color);transition:all 0.3s ease;position:relative;">
+                        <div id="kvmThumb" style="position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--text-muted);transition:all 0.3s ease;box-shadow:0 2px 4px rgba(0,0,0,0.3);"></div>
+                    </div>
+                    <span id="kvmLabel" style="margin-left:0.6rem;font-size:0.82rem;font-weight:600;color:var(--text-muted);transition:color 0.3s;">Disabled</span>
+                </label>
+            </div>
+
+            <!-- KVM detail panel — shown when enabled -->
+            <div id="kvmDetails" style="display:none;margin-top:1rem;padding:0.85rem 1rem;background:rgba(139,92,246,0.06);border:1px solid rgba(139,92,246,0.2);border-radius:8px;">
+                <div style="display:flex;gap:1.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+                    <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.82rem;color:#c4b5fd;">
+                        <i class="fas fa-check-circle" style="color:#a78bfa;"></i>
+                        <span><strong>/dev/kvm</strong> device exposed</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.82rem;color:#c4b5fd;">
+                        <i class="fas fa-check-circle" style="color:#a78bfa;"></i>
+                        <span><strong>security.nesting</strong> enabled</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.82rem;color:#c4b5fd;">
+                        <i class="fas fa-check-circle" style="color:#a78bfa;"></i>
+                        <span><strong>CPU flags</strong> passed through</span>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:flex-start;gap:0.5rem;font-size:0.78rem;color:rgba(245,158,11,0.85);background:rgba(245,158,11,0.06);border:1px solid rgba(245,158,11,0.2);border-radius:6px;padding:0.6rem 0.75rem;">
+                    <i class="fas fa-exclamation-triangle" style="margin-top:1px;flex-shrink:0;"></i>
+                    <span>KVM requires the host node to have <strong>VT-x / AMD-V</strong> enabled in BIOS and <strong>/dev/kvm</strong> accessible. Enabling on unsupported hardware will cause container start to fail.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Auto-Expiration Settings -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-secondary); border-radius: var(--border-radius-sm); border: 1px solid var(--border-color);">
+            <h4 style="margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                <i class="fas fa-clock"></i>
+                Auto-Expiration Settings
+            </h4>            
+            <div class="form-group">
+                <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem;">
+                    <input type="checkbox" id="auto_suspend_enabled" style="width: auto; margin: 0;">
+                    Enable Auto-Suspend on Expiration
+                </label>
+                <small style="color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                    When enabled, VPS will automatically suspend after the specified number of days
+                </small>
+            </div>
+
+            <div id="expiration-settings" style="display: none; margin-top: 1rem;">
+                <div class="grid grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Expiration Days</label>
+                        <input type="number" id="expiration_days" class="form-control" value="30" min="1" max="365">
+                        <small style="color: var(--text-muted);">Number of days until VPS expires</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Expiration Date (Preview)</label>
+                        <input type="text" id="expiration_preview" class="form-control" readonly style="background-color: var(--bg-tertiary);">
+                        <small style="color: var(--text-muted);">Calculated expiration date</small>
+                    </div>
+                </div>
+
+                <div style="padding: 0.75rem; background-color: var(--bg-tertiary); border-radius: var(--border-radius-sm); border-left: 3px solid var(--accent-warning);">
+                    <div style="display: flex; align-items: start; gap: 0.5rem;">
+                        <i class="fas fa-info-circle" style="color: var(--accent-warning); margin-top: 0.25rem;"></i>
+                        <div>
+                            <strong>How Auto-Expiration Works:</strong>
+                            <ul style="margin: 0.5rem 0 0 1rem; padding: 0;">
+                                <li>VPS will be automatically suspended after the specified days</li>
+                                <li>User receives warning notification 3 days before expiration</li>
+                                <li>Admin can renew VPS at any time to extend the expiration date</li>
+                                <li>Suspended VPS can be unsuspended and renewed by admin</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Resource Summary -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-tertiary); border-radius: var(--border-radius-sm);">
+            <h4 style="margin-bottom: 1rem;">Resource Summary</h4>
+            <div style="display: flex; gap: 2rem; flex-wrap: wrap;">
+                <div>
+                    <span style="color: var(--text-muted);">Total CPU:</span>
+                    <span id="summary-cpu">2 cores</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted);">Total RAM:</span>
+                    <span id="summary-ram">2 GB</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted);">Total Storage:</span>
+                    <span id="summary-disk">20 GB</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Actions -->
+        <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+            <a href="{{ url_for('admin_vps') }}" class="btn btn-outline">
+                Cancel
+            </a>
+            <button type="submit" class="btn btn-primary" id="createBtn">
+                <i class="fas fa-plus"></i> Create VPS
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- ══ VPS CREATION — PREMIUM PROGRESS OVERLAY ══ -->
+<div id="vpsProgressOverlay">
+    <div class="vpo-bg">
+        <div class="vpo-orb vpo-orb1"></div>
+        <div class="vpo-orb vpo-orb2"></div>
+        <div class="vpo-orb vpo-orb3"></div>
+        <div class="vpo-particle" style="--x:10%;--d:18s;--del:0s;"></div>
+        <div class="vpo-particle" style="--x:25%;--d:22s;--del:3s;"></div>
+        <div class="vpo-particle" style="--x:50%;--d:16s;--del:6s;"></div>
+        <div class="vpo-particle" style="--x:75%;--d:20s;--del:1s;"></div>
+        <div class="vpo-particle" style="--x:90%;--d:24s;--del:4s;"></div>
+    </div>
+    <div class="vpo-card">
+        <div class="vpo-topline"></div>
+        <div class="vpo-icon-wrap">
+            <div class="vpo-icon-ring"></div>
+            <div class="vpo-icon-ring2"></div>
+            <div class="vpo-icon" id="progressIcon">
+                <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                    <defs><linearGradient id="vpo-g" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#60a5fa"/><stop offset="100%" stop-color="#a78bfa"/></linearGradient></defs>
+                    <path d="M18 2 L32 10 L32 26 L18 34 L4 26 L4 10 Z" fill="url(#vpo-g)" opacity="0.12"/>
+                    <path d="M18 2 L32 10 L32 26 L18 34 L4 26 L4 10 Z" stroke="url(#vpo-g)" stroke-width="1.5" fill="none"/>
+                    <path d="M11 25 L18 11 L25 25" stroke="url(#vpo-g)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                    <path d="M13.5 20.5 L22.5 20.5" stroke="url(#vpo-g)" stroke-width="1.8" stroke-linecap="round"/>
+                    <circle cx="18" cy="11" r="1.5" fill="url(#vpo-g)"/>
+                </svg>
+            </div>
+        </div>
+        <div class="vpo-title">Deploying VPS</div>
+        <div class="vpo-subtitle" id="progressStatusText">Initializing deployment pipeline...</div>
+        <div class="vpo-bar-wrap">
+            <div class="vpo-bar-track">
+                <div class="vpo-bar-fill" id="progressBar">
+                    <div class="vpo-bar-glow"></div>
+                    <div class="vpo-bar-shimmer"></div>
+                </div>
+                <div class="vpo-bar-dots">
+                    <span class="vpo-dot" style="left:16.6%"></span>
+                    <span class="vpo-dot" style="left:33.3%"></span>
+                    <span class="vpo-dot" style="left:50%"></span>
+                    <span class="vpo-dot" style="left:66.6%"></span>
+                    <span class="vpo-dot" style="left:83.3%"></span>
+                </div>
+            </div>
+            <div class="vpo-bar-labels">
+                <span class="vpo-bar-pct" id="progressPct">0%</span>
+                <span class="vpo-eta" id="progressEta">~60s remaining</span>
+            </div>
+        </div>
+        <div class="vpo-steps">
+            <div class="vpo-step" id="step-init">
+                <div class="vpo-step-icon"><i class="fas fa-cube"></i></div>
+                <div class="vpo-step-body"><div class="vpo-step-name">Initialize Container</div><div class="vpo-step-desc">Allocating resources on node</div></div>
+                <div class="vpo-step-badge" id="badge-init">Pending</div>
+            </div>
+            <div class="vpo-step" id="step-config">
+                <div class="vpo-step-icon"><i class="fas fa-sliders-h"></i></div>
+                <div class="vpo-step-body"><div class="vpo-step-name">Apply Configuration</div><div class="vpo-step-desc">CPU, RAM, disk limits</div></div>
+                <div class="vpo-step-badge" id="badge-config">Pending</div>
+            </div>
+            <div class="vpo-step" id="step-start">
+                <div class="vpo-step-icon"><i class="fas fa-play-circle"></i></div>
+                <div class="vpo-step-body"><div class="vpo-step-name">Boot Container</div><div class="vpo-step-desc">Starting OS and services</div></div>
+                <div class="vpo-step-badge" id="badge-start">Pending</div>
+            </div>
+            <div class="vpo-step" id="step-ip">
+                <div class="vpo-step-icon"><i class="fas fa-network-wired"></i></div>
+                <div class="vpo-step-body"><div class="vpo-step-name">Configure Network</div><div class="vpo-step-desc">Assigning IP &amp; routing</div></div>
+                <div class="vpo-step-badge" id="badge-ip">Pending</div>
+            </div>
+            <div class="vpo-step" id="step-ssh">
+                <div class="vpo-step-icon"><i class="fas fa-terminal"></i></div>
+                <div class="vpo-step-body"><div class="vpo-step-name">Setup SSH Access</div><div class="vpo-step-desc">Installing &amp; configuring SSH</div></div>
+                <div class="vpo-step-badge" id="badge-ssh">Pending</div>
+            </div>
+            <div class="vpo-step" id="step-done">
+                <div class="vpo-step-icon"><i class="fas fa-check-double"></i></div>
+                <div class="vpo-step-body"><div class="vpo-step-name">Finalize VPS</div><div class="vpo-step-desc">Saving to database</div></div>
+                <div class="vpo-step-badge" id="badge-done">Pending</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+#vpsProgressOverlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(2,4,12,0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+#vpsProgressOverlay.show { display: flex !important; }
+.vpo-bg { position:absolute;inset:0;pointer-events:none;overflow:hidden; }
+.vpo-orb { position:absolute;border-radius:50%;filter:blur(80px);opacity:0.18; }
+.vpo-orb1 { width:500px;height:500px;background:radial-gradient(circle,#3b82f6,transparent);top:-150px;left:-150px;animation:vpoOrb 14s ease-in-out infinite; }
+.vpo-orb2 { width:400px;height:400px;background:radial-gradient(circle,#8b5cf6,transparent);bottom:-100px;right:-100px;animation:vpoOrb 18s ease-in-out infinite reverse; }
+.vpo-orb3 { width:300px;height:300px;background:radial-gradient(circle,#10b981,transparent);top:50%;left:50%;opacity:0.08;animation:vpoOrb3 22s ease-in-out infinite; }
+@keyframes vpoOrb { 0%,100%{transform:translate(0,0) scale(1);}50%{transform:translate(30px,-20px) scale(1.1);} }
+@keyframes vpoOrb3 { 0%,100%{transform:translate(-50%,-50%) scale(1);}50%{transform:translate(-50%,-50%) scale(1.15);} }
+.vpo-particle { position:absolute;left:var(--x);bottom:-10px;width:3px;height:3px;background:rgba(99,102,241,0.7);border-radius:50%;animation:vpoParticle var(--d) linear var(--del) infinite;box-shadow:0 0 6px rgba(99,102,241,0.5); }
+@keyframes vpoParticle { 0%{transform:translateY(0);opacity:0;}10%{opacity:1;}90%{opacity:0.6;}100%{transform:translateY(-100vh);opacity:0;} }
+.vpo-card { position:relative;z-index:1;width:100%;max-width:520px;background:linear-gradient(145deg,rgba(10,12,20,0.98),rgba(15,17,28,0.96));border:1px solid rgba(59,130,246,0.2);border-radius:24px;padding:2.5rem 2rem 2rem;box-shadow:0 0 0 1px rgba(59,130,246,0.08),0 0 40px rgba(59,130,246,0.1),0 0 80px rgba(139,92,246,0.08),0 40px 100px rgba(0,0,0,0.9);animation:vpoCardIn 0.5s cubic-bezier(0.16,1,0.3,1);overflow:hidden; }
+@keyframes vpoCardIn { from{opacity:0;transform:translateY(30px) scale(0.96);}to{opacity:1;transform:translateY(0) scale(1);} }
+.vpo-topline { position:absolute;top:0;left:10%;width:80%;height:1px;background:linear-gradient(90deg,transparent,rgba(99,102,241,0.8),rgba(59,130,246,1),rgba(99,102,241,0.8),transparent);animation:vpoTopLine 2s ease-in-out infinite; }
+@keyframes vpoTopLine { 0%,100%{opacity:0.6;}50%{opacity:1;} }
+.vpo-icon-wrap { position:relative;width:80px;height:80px;margin:0 auto 1.5rem;display:flex;align-items:center;justify-content:center; }
+.vpo-icon { width:72px;height:72px;border-radius:20px;background:linear-gradient(135deg,rgba(59,130,246,0.15),rgba(139,92,246,0.12));border:1px solid rgba(59,130,246,0.3);display:flex;align-items:center;justify-content:center;position:relative;z-index:1;animation:vpoIconFloat 3s ease-in-out infinite;box-shadow:0 0 20px rgba(59,130,246,0.2),0 0 40px rgba(139,92,246,0.1),inset 0 0 20px rgba(59,130,246,0.05); }
+@keyframes vpoIconFloat { 0%,100%{transform:translateY(0);}50%{transform:translateY(-6px);} }
+.vpo-icon-ring { position:absolute;inset:-8px;border-radius:50%;border:1.5px dashed rgba(59,130,246,0.3);animation:vpoRingSpin 6s linear infinite; }
+.vpo-icon-ring::after { content:'';position:absolute;top:-4px;left:50%;width:8px;height:8px;background:#3b82f6;border-radius:50%;transform:translateX(-50%);box-shadow:0 0 10px rgba(59,130,246,0.9); }
+.vpo-icon-ring2 { position:absolute;inset:-16px;border-radius:50%;border:1px dashed rgba(139,92,246,0.2);animation:vpoRingSpin 10s linear infinite reverse; }
+@keyframes vpoRingSpin { 0%{transform:rotate(0deg);}100%{transform:rotate(360deg);} }
+.vpo-title { text-align:center;font-size:1.5rem;font-weight:800;letter-spacing:-0.02em;background:linear-gradient(135deg,#f0f4f8 0%,#93c5fd 40%,#a78bfa 80%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:0.4rem; }
+.vpo-subtitle { text-align:center;font-size:0.82rem;color:rgba(160,168,184,0.7);margin-bottom:2rem;min-height:1.2em;transition:all 0.3s ease; }
+.vpo-bar-wrap { margin-bottom:1.75rem; }
+.vpo-bar-track { position:relative;height:10px;background:rgba(255,255,255,0.05);border-radius:5px;overflow:visible;margin-bottom:0.5rem;border:1px solid rgba(255,255,255,0.04); }
+.vpo-bar-fill { height:100%;width:0%;border-radius:5px;background:linear-gradient(90deg,#3b82f6,#6366f1,#8b5cf6);background-size:200% 100%;transition:width 0.7s cubic-bezier(0.4,0,0.2,1);position:relative;overflow:hidden;box-shadow:0 0 12px rgba(99,102,241,0.6),0 0 24px rgba(59,130,246,0.3);animation:vpoBarGrad 3s linear infinite; }
+@keyframes vpoBarGrad { 0%{background-position:0% 50%;}100%{background-position:200% 50%;} }
+.vpo-bar-glow { position:absolute;right:-2px;top:-4px;width:12px;height:18px;background:radial-gradient(circle,rgba(255,255,255,0.9),transparent);border-radius:50%;filter:blur(3px); }
+.vpo-bar-shimmer { position:absolute;inset:0;background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,0.3) 50%,transparent 100%);animation:vpoShimmer 1.8s ease-in-out infinite; }
+@keyframes vpoShimmer { 0%{transform:translateX(-100%);}100%{transform:translateX(200%);} }
+.vpo-bar-dots { position:absolute;inset:0;pointer-events:none; }
+.vpo-dot { position:absolute;top:50%;transform:translate(-50%,-50%);width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.1); }
+.vpo-bar-labels { display:flex;justify-content:space-between;align-items:center; }
+.vpo-bar-pct { font-size:0.85rem;font-weight:800;background:linear-gradient(135deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text; }
+.vpo-eta { font-size:0.72rem;color:rgba(107,114,128,0.8); }
+.vpo-steps { display:flex;flex-direction:column;gap:0.5rem; }
+.vpo-step { display:flex;align-items:center;gap:0.85rem;padding:0.7rem 0.9rem;border-radius:12px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.04);transition:all 0.35s cubic-bezier(0.4,0,0.2,1);position:relative;overflow:hidden; }
+.vpo-step-icon { width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);display:flex;align-items:center;justify-content:center;font-size:0.8rem;color:#4b5563;flex-shrink:0;transition:all 0.3s ease; }
+.vpo-step-body { flex:1;min-width:0; }
+.vpo-step-name { font-size:0.82rem;font-weight:600;color:#4b5563;transition:color 0.3s ease; }
+.vpo-step-desc { font-size:0.7rem;color:#374151;margin-top:1px;transition:color 0.3s ease; }
+.vpo-step-badge { font-size:0.65rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);color:#374151;flex-shrink:0;transition:all 0.3s ease; }
+.vpo-step.active { background:rgba(59,130,246,0.08);border-color:rgba(59,130,246,0.25);box-shadow:0 0 20px rgba(59,130,246,0.08),inset 0 0 20px rgba(59,130,246,0.03); }
+.vpo-step.active .vpo-step-icon { background:rgba(59,130,246,0.15);border-color:rgba(59,130,246,0.3);color:#60a5fa;animation:vpoStepSpin 1.2s linear infinite;box-shadow:0 0 12px rgba(59,130,246,0.3); }
+@keyframes vpoStepSpin { 0%{transform:rotate(0deg);}100%{transform:rotate(360deg);} }
+.vpo-step.active .vpo-step-name { color:#93c5fd; }
+.vpo-step.active .vpo-step-desc { color:rgba(147,197,253,0.5); }
+.vpo-step.active .vpo-step-badge { background:rgba(59,130,246,0.15);border-color:rgba(59,130,246,0.35);color:#60a5fa;animation:vpoBadgePulse 1.5s ease-in-out infinite; }
+@keyframes vpoBadgePulse { 0%,100%{opacity:0.8;}50%{opacity:1;} }
+.vpo-step.done { background:rgba(16,185,129,0.06);border-color:rgba(16,185,129,0.18); }
+.vpo-step.done .vpo-step-icon { background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.25);color:#34d399;box-shadow:0 0 10px rgba(16,185,129,0.2); }
+.vpo-step.done .vpo-step-name { color:#6ee7b7; }
+.vpo-step.done .vpo-step-desc { color:rgba(110,231,183,0.45); }
+.vpo-step.done .vpo-step-badge { background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.25);color:#34d399; }
+.vpo-step.error { background:rgba(239,68,68,0.06);border-color:rgba(239,68,68,0.2); }
+.vpo-step.error .vpo-step-icon { background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.25);color:#f87171;box-shadow:0 0 10px rgba(239,68,68,0.2); }
+.vpo-step.error .vpo-step-name { color:#fca5a5; }
+.vpo-step.error .vpo-step-badge { background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.25);color:#f87171; }
+</style>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Update summary
+    document.getElementById('cpu').addEventListener('input', function(e) {
+        document.getElementById('summary-cpu').textContent = e.target.value + ' cores';
+    });
+
+    document.getElementById('ram').addEventListener('input', function(e) {
+        document.getElementById('summary-ram').textContent = e.target.value + ' GB';
+    });
+
+    document.getElementById('disk').addEventListener('input', function(e) {
+        document.getElementById('summary-disk').textContent = e.target.value + ' GB';
+    });
+
+    // ── KVM toggle ──────────────────────────────────────────────────────
+    (function() {
+        const cb    = document.getElementById('kvm_enabled');
+        const pill  = document.getElementById('kvmPill');
+        const thumb = document.getElementById('kvmThumb');
+        const lbl   = document.getElementById('kvmLabel');
+        const det   = document.getElementById('kvmDetails');
+        const sec   = document.getElementById('kvmSection');
+
+        function applyKvmState(on) {
+            if (on) {
+                pill.style.background  = 'linear-gradient(135deg,#7c3aed,#a78bfa)';
+                pill.style.borderColor = 'rgba(139,92,246,0.5)';
+                pill.style.boxShadow   = '0 0 12px rgba(139,92,246,0.4)';
+                thumb.style.left       = '29px';
+                thumb.style.background = '#fff';
+                lbl.textContent        = 'Enabled';
+                lbl.style.color        = '#a78bfa';
+                sec.style.borderColor  = 'rgba(139,92,246,0.6)';
+                det.style.display      = 'block';
+            } else {
+                pill.style.background  = 'var(--bg-tertiary)';
+                pill.style.borderColor = 'var(--border-color)';
+                pill.style.boxShadow   = 'none';
+                thumb.style.left       = '3px';
+                thumb.style.background = 'var(--text-muted)';
+                lbl.textContent        = 'Disabled';
+                lbl.style.color        = 'var(--text-muted)';
+                sec.style.borderColor  = 'rgba(139,92,246,0.3)';
+                det.style.display      = 'none';
+            }
+        }
+
+        cb.addEventListener('change', function() { applyKvmState(this.checked); });
+        applyKvmState(false); // init state
+    })();
+
+    // Toggle expiration settings
+    document.getElementById('auto_suspend_enabled').addEventListener('change', function(e) {
+        const expirationSettings = document.getElementById('expiration-settings');
+        if (e.target.checked) {
+            expirationSettings.style.display = 'block';
+            updateExpirationPreview();
+        } else {
+            expirationSettings.style.display = 'none';
+        }
+    });
+
+    // Update expiration preview
+    function updateExpirationPreview() {
+        const days = parseInt(document.getElementById('expiration_days').value) || 30;
+        const now = new Date();
+        const expirationDate = new Date(now.getTime() + (days * 24 * 60 * 60 * 1000));
+        
+        const formatted = expirationDate.toLocaleString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+        
+        document.getElementById('expiration_preview').value = formatted + ` (${days} days from now)`;
+    }
+
+    document.getElementById('expiration_days').addEventListener('input', updateExpirationPreview);
+
+    // Form submission
+    document.getElementById('createVPSForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const user_id = document.getElementById('user_id').value;
+        const node_id = document.getElementById('node_id').value;
+        const hostname = document.getElementById('hostname').value;
+        const os_version = document.getElementById('os_version').value;
+        const cpu = document.getElementById('cpu').value;
+        const ram = document.getElementById('ram').value;
+        const disk = document.getElementById('disk').value;
+        const ip_address = document.getElementById('ip_address').value;
+        const ip_alias = document.getElementById('ip_alias').value;
+        const auto_suspend_enabled = document.getElementById('auto_suspend_enabled').checked;
+        const expiration_days = auto_suspend_enabled ? parseInt(document.getElementById('expiration_days').value) : 0;
+        const auto_backup_enabled = document.getElementById('auto_backup_enabled').checked;
+        const kvm_enabled = document.getElementById('kvm_enabled').checked;
+
+        if (!user_id || !node_id || !os_version) {
+            showToast('Please fill in all required fields', 'warning');
+            return;
+        }
+        if (auto_suspend_enabled && (!expiration_days || expiration_days < 1)) {
+            showToast('Please enter a valid expiration period (minimum 1 day)', 'warning');
+            return;
+        }
+
+        // Show progress overlay
+        showProgress();
+
+        // Simulate step-by-step progress while waiting for server
+        const steps = [
+            { id: 'step-init',   label: 'Initializing container',    pct: 10, time: 0    },
+            { id: 'step-config', label: 'Applying configuration',     pct: 30, time: 4000 },
+            { id: 'step-start',  label: 'Starting container',         pct: 50, time: 10000},
+            { id: 'step-ip',     label: 'Configuring network & IP',   pct: 70, time: 20000},
+            { id: 'step-ssh',    label: 'Setting up SSH access',      pct: 85, time: 35000},
+            { id: 'step-done',   label: 'Finalizing VPS',             pct: 95, time: 50000},
+        ];
+
+        let stepTimers = [];
+        steps.forEach((step, i) => {
+            const t = setTimeout(() => {
+                // Mark previous step done
+                if (i > 0) setStepDone(steps[i-1].id);
+                setStepActive(step.id);
+                setProgress(step.pct, step.label + '...');
+            }, step.time);
+            stepTimers.push(t);
+        });
+
+        try {
+            const response = await fetch('/admin/vps/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_id: parseInt(user_id),
+                    node_id: parseInt(node_id),
+                    hostname, os_version,
+                    cpu: parseInt(cpu),
+                    ram: parseInt(ram),
+                    disk: parseInt(disk),
+                    ip_address: ip_address || null,
+                    ip_alias: ip_alias || null,
+                    auto_suspend_enabled,
+                    expiration_days,
+                    auto_backup_enabled,
+                    kvm_enabled
+                })
+            });
+
+            // Clear pending timers
+            stepTimers.forEach(t => clearTimeout(t));
+
+            const result = await response.json();
+
+            if (result.success) {
+                // Complete all steps
+                steps.forEach(s => setStepDone(s.id));
+                setProgress(100, 'VPS created successfully!');
+                document.getElementById('progressEta').textContent = 'Done! Redirecting...';
+                // Swap icon to success SVG
+                document.getElementById('progressIcon').innerHTML = `
+                    <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                        <circle cx="18" cy="18" r="16" fill="rgba(16,185,129,0.15)" stroke="rgba(16,185,129,0.4)" stroke-width="1.5"/>
+                        <path d="M10 18 L15.5 23.5 L26 13" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                    </svg>`;
+                setTimeout(() => {
+                    hideProgress();
+                    window.location.href = "{{ url_for('admin_vps') }}";
+                }, 1800);
+            } else {
+                stepTimers.forEach(t => clearTimeout(t));
+                setStepError(getCurrentActiveStep());
+                setProgress(0, 'Creation failed');
+                document.getElementById('progressIcon').innerHTML = `
+                    <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                        <circle cx="18" cy="18" r="16" fill="rgba(239,68,68,0.15)" stroke="rgba(239,68,68,0.4)" stroke-width="1.5"/>
+                        <path d="M12 12 L24 24 M24 12 L12 24" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+                    </svg>`;
+                document.getElementById('progressEta').textContent = '';
+                setTimeout(() => {
+                    hideProgress();
+                    showToast(result.error || 'Failed to create VPS', 'danger');
+                }, 1500);
+            }
+        } catch (error) {
+            stepTimers.forEach(t => clearTimeout(t));
+            hideProgress();
+            showToast('Network error: ' + error.message, 'danger');
+        }
+    });
+
+    // ── Progress helpers ──────────────────────────────────────────────────
+    function showProgress() {
+        const o = document.getElementById('vpsProgressOverlay');
+        o.classList.add('show');
+        // Reset all steps
+        ['step-init','step-config','step-start','step-ip','step-ssh','step-done'].forEach(id => {
+            const el = document.getElementById(id);
+            el.className = 'vpo-step';
+            const badge = el.querySelector('.vpo-step-badge');
+            if (badge) badge.textContent = 'Pending';
+        });
+        setProgress(5, 'Sending request to node...');
+        document.getElementById('createBtn').disabled = true;
+    }
+
+    function hideProgress() {
+        document.getElementById('vpsProgressOverlay').classList.remove('show');
+        document.getElementById('createBtn').disabled = false;
+    }
+
+    function setProgress(pct, text) {
+        document.getElementById('progressBar').style.width = pct + '%';
+        document.getElementById('progressPct').textContent = pct + '%';
+        if (text) document.getElementById('progressStatusText').textContent = text;
+        // Update ETA
+        const remaining = Math.max(0, Math.round((100 - pct) * 0.6));
+        if (pct < 100) document.getElementById('progressEta').textContent = `~${remaining}s remaining`;
+        else document.getElementById('progressEta').textContent = 'Complete!';
+    }
+
+    function setStepActive(id) {
+        const el = document.getElementById(id);
+        el.className = 'vpo-step active';
+        const badge = el.querySelector('.vpo-step-badge');
+        if (badge) badge.textContent = 'Running';
+    }
+
+    function setStepDone(id) {
+        const el = document.getElementById(id);
+        el.className = 'vpo-step done';
+        const badge = el.querySelector('.vpo-step-badge');
+        if (badge) badge.textContent = 'Done ✓';
+    }
+
+    function setStepError(id) {
+        if (!id) return;
+        const el = document.getElementById(id);
+        el.className = 'vpo-step error';
+        const badge = el.querySelector('.vpo-step-badge');
+        if (badge) badge.textContent = 'Failed';
+    }
+
+    function getCurrentActiveStep() {
+        const steps = ['step-init','step-config','step-start','step-ip','step-ssh','step-done'];
+        for (const id of steps) {
+            if (document.getElementById(id).classList.contains('active')) return id;
+        }
+        return steps[0];
+    }
+</script>
+{% endblock %}

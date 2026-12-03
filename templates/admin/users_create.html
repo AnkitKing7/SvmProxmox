@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+
+{% block title %}Create New User - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Create New User{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_users') }}" class="breadcrumb-item">Users</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Create</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">
+            <i class="fas fa-user-plus"></i>
+            New User Account
+        </h3>
+    </div>
+
+    <form id="createUserForm">
+        <div class="grid grid-2">
+            <!-- Basic Information -->
+            <div class="form-group">
+                <label class="form-label">Username <span style="color: var(--accent-danger);">*</span></label>
+                <input type="text" id="username" class="form-control" required minlength="3" maxlength="32" autocomplete="off">
+                <small style="color: var(--text-muted);">3-32 characters, alphanumeric and underscores</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Email Address <span style="color: var(--accent-danger);">*</span></label>
+                <input type="email" id="email" class="form-control" required autocomplete="off">
+                <small style="color: var(--text-muted);">Valid email address required</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Password <span style="color: var(--accent-danger);">*</span></label>
+                <div style="position: relative;">
+                    <input type="password" id="password" class="form-control" required minlength="8" autocomplete="new-password">
+                    <button type="button" class="btn btn-icon" onclick="togglePassword()" style="position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%);">
+                        <i class="fas fa-eye" id="passwordToggleIcon"></i>
+                    </button>
+                </div>
+                <small style="color: var(--text-muted);">Minimum 8 characters</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Confirm Password <span style="color: var(--accent-danger);">*</span></label>
+                <input type="password" id="confirmPassword" class="form-control" required minlength="8" autocomplete="new-password">
+                <small style="color: var(--text-muted);">Must match password</small>
+            </div>
+        </div>
+
+        <!-- Permissions & Quotas -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-secondary); border-radius: var(--border-radius-sm); border: 1px solid var(--border-color);">
+            <h4 style="margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                <i class="fas fa-user-shield"></i>
+                Permissions & Quotas
+            </h4>
+            
+            <div class="grid grid-2">
+                <div class="form-group">
+                    <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="checkbox" id="is_admin" style="width: auto; margin: 0;">
+                        Grant Administrator Privileges
+                    </label>
+                    <small style="color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                        Admins can manage users, VPS, and system settings
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Port Forwarding Quota</label>
+                    <input type="number" id="port_quota" class="form-control" value="10" min="0" max="1000">
+                    <small style="color: var(--text-muted);">Number of ports user can forward</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- User Summary -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-tertiary); border-radius: var(--border-radius-sm);">
+            <h4 style="margin-bottom: 1rem;">Account Summary</h4>
+            <div style="display: flex; gap: 2rem; flex-wrap: wrap;">
+                <div>
+                    <span style="color: var(--text-muted);">Username:</span>
+                    <span id="summary-username" style="font-weight: 600; margin-left: 0.5rem;">-</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted);">Email:</span>
+                    <span id="summary-email" style="font-weight: 600; margin-left: 0.5rem;">-</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted);">Role:</span>
+                    <span id="summary-role" style="font-weight: 600; margin-left: 0.5rem;">User</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted);">Port Quota:</span>
+                    <span id="summary-quota" style="font-weight: 600; margin-left: 0.5rem;">10</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Actions -->
+        <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+            <a href="{{ url_for('admin_users') }}" class="btn btn-outline">
+                <i class="fas fa-times"></i> Cancel
+            </a>
+            <button type="submit" class="btn btn-primary" id="createUserBtn">
+                <i class="fas fa-user-plus"></i> Create User
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- ══ USER CREATION PROGRESS OVERLAY ══ -->
+<div id="userProgressOverlay" class="pov-overlay">
+    <div class="pov-bg"><div class="pov-orb pov-orb1"></div><div class="pov-orb pov-orb2"></div></div>
+    <div class="pov-card">
+        <div class="pov-topline"></div>
+        <div class="pov-icon-wrap">
+            <div class="pov-ring"></div>
+            <div class="pov-icon" id="userProgressIcon">
+                <i class="fas fa-user-plus" style="font-size:1.6rem;background:linear-gradient(135deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;"></i>
+            </div>
+        </div>
+        <div class="pov-title">Creating User</div>
+        <div class="pov-subtitle" id="userProgressText">Setting up account...</div>
+        <div class="pov-bar-wrap">
+            <div class="pov-track"><div class="pov-fill" id="userProgressBar"><div class="pov-shimmer"></div></div></div>
+            <div class="pov-bar-foot"><span class="pov-pct" id="userProgressPct">0%</span></div>
+        </div>
+        <div class="pov-steps">
+            <div class="pov-step" id="us-validate"><div class="pov-sicon"><i class="fas fa-check-circle"></i></div><div class="pov-sbody"><div class="pov-sname">Validating Input</div><div class="pov-sdesc">Checking username & email</div></div><div class="pov-sbadge">Pending</div></div>
+            <div class="pov-step" id="us-create"><div class="pov-sicon"><i class="fas fa-user"></i></div><div class="pov-sbody"><div class="pov-sname">Creating Account</div><div class="pov-sdesc">Saving to database</div></div><div class="pov-sbadge">Pending</div></div>
+            <div class="pov-step" id="us-perms"><div class="pov-sicon"><i class="fas fa-shield-alt"></i></div><div class="pov-sbody"><div class="pov-sname">Setting Permissions</div><div class="pov-sdesc">Applying role & quotas</div></div><div class="pov-sbadge">Pending</div></div>
+            <div class="pov-step" id="us-done"><div class="pov-sicon"><i class="fas fa-check-double"></i></div><div class="pov-sbody"><div class="pov-sname">Finalizing</div><div class="pov-sdesc">Account ready</div></div><div class="pov-sbadge">Pending</div></div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* ══ SHARED PREMIUM OVERLAY ══ */
+.pov-overlay{display:none;position:fixed;inset:0;z-index:99999;background:rgba(2,4,12,0.93);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);align-items:center;justify-content:center;padding:1rem;}
+.pov-overlay.show{display:flex!important;}
+.pov-bg{position:absolute;inset:0;pointer-events:none;overflow:hidden;}
+.pov-orb{position:absolute;border-radius:50%;filter:blur(80px);opacity:0.2;}
+.pov-orb1{width:450px;height:450px;background:radial-gradient(circle,#3b82f6,transparent);top:-150px;left:-150px;animation:povOrb 14s ease-in-out infinite;}
+.pov-orb2{width:380px;height:380px;background:radial-gradient(circle,#8b5cf6,transparent);bottom:-100px;right:-100px;animation:povOrb 18s ease-in-out infinite reverse;}
+@keyframes povOrb{0%,100%{transform:translate(0,0) scale(1);}50%{transform:translate(25px,-18px) scale(1.08);}}
+.pov-card{position:relative;z-index:1;width:100%;max-width:480px;background:linear-gradient(145deg,rgba(9,11,19,0.99),rgba(14,16,26,0.97));border:1px solid rgba(59,130,246,0.22);border-radius:24px;padding:2.25rem 1.75rem 1.75rem;box-shadow:0 0 0 1px rgba(59,130,246,0.07),0 0 40px rgba(59,130,246,0.1),0 40px 100px rgba(0,0,0,0.95);animation:povIn 0.45s cubic-bezier(0.16,1,0.3,1);overflow:hidden;}
+@keyframes povIn{from{opacity:0;transform:translateY(28px) scale(0.96);}to{opacity:1;transform:translateY(0) scale(1);}}
+.pov-topline{position:absolute;top:0;left:8%;width:84%;height:1px;background:linear-gradient(90deg,transparent,rgba(99,102,241,0.7),rgba(59,130,246,0.9),rgba(99,102,241,0.7),transparent);animation:povTL 2.5s ease-in-out infinite;}
+@keyframes povTL{0%,100%{opacity:0.5;}50%{opacity:1;}}
+.pov-icon-wrap{position:relative;width:76px;height:76px;margin:0 auto 1.25rem;display:flex;align-items:center;justify-content:center;}
+.pov-icon{width:68px;height:68px;border-radius:18px;background:linear-gradient(135deg,rgba(59,130,246,0.14),rgba(139,92,246,0.11));border:1px solid rgba(59,130,246,0.28);display:flex;align-items:center;justify-content:center;position:relative;z-index:1;animation:povFloat 3s ease-in-out infinite;box-shadow:0 0 18px rgba(59,130,246,0.18),0 0 36px rgba(139,92,246,0.1),inset 0 0 18px rgba(59,130,246,0.05);}
+@keyframes povFloat{0%,100%{transform:translateY(0);}50%{transform:translateY(-5px);}}
+.pov-ring{position:absolute;inset:-7px;border-radius:50%;border:1.5px dashed rgba(59,130,246,0.28);animation:povSpin 6s linear infinite;}
+.pov-ring::after{content:'';position:absolute;top:-4px;left:50%;width:8px;height:8px;background:#3b82f6;border-radius:50%;transform:translateX(-50%);box-shadow:0 0 10px rgba(59,130,246,0.9);}
+@keyframes povSpin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}
+.pov-title{text-align:center;font-size:1.35rem;font-weight:800;letter-spacing:-0.02em;background:linear-gradient(135deg,#f0f4f8 0%,#93c5fd 40%,#a78bfa 80%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:0.3rem;}
+.pov-subtitle{text-align:center;font-size:0.8rem;color:rgba(160,168,184,0.65);margin-bottom:1.75rem;min-height:1.1em;transition:all 0.3s ease;}
+.pov-bar-wrap{margin-bottom:1.5rem;}
+.pov-track{position:relative;height:9px;background:rgba(255,255,255,0.05);border-radius:5px;overflow:hidden;border:1px solid rgba(255,255,255,0.04);margin-bottom:0.45rem;}
+.pov-fill{height:100%;width:0%;border-radius:5px;background:linear-gradient(90deg,#3b82f6,#6366f1,#8b5cf6);background-size:200% 100%;transition:width 0.65s cubic-bezier(0.4,0,0.2,1);position:relative;overflow:hidden;box-shadow:0 0 10px rgba(99,102,241,0.55),0 0 20px rgba(59,130,246,0.25);animation:povBarGrad 3s linear infinite;}
+@keyframes povBarGrad{0%{background-position:0% 50%;}100%{background-position:200% 50%;}}
+.pov-shimmer{position:absolute;inset:0;background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,0.28) 50%,transparent 100%);animation:povShimmer 1.8s ease-in-out infinite;}
+@keyframes povShimmer{0%{transform:translateX(-100%);}100%{transform:translateX(200%);}}
+.pov-bar-foot{display:flex;justify-content:space-between;}
+.pov-pct{font-size:0.82rem;font-weight:800;background:linear-gradient(135deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.pov-steps{display:flex;flex-direction:column;gap:0.45rem;}
+.pov-step{display:flex;align-items:center;gap:0.75rem;padding:0.6rem 0.8rem;border-radius:11px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.04);transition:all 0.3s cubic-bezier(0.4,0,0.2,1);}
+.pov-sicon{width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:center;font-size:0.75rem;color:#374151;flex-shrink:0;transition:all 0.3s ease;}
+.pov-sbody{flex:1;min-width:0;}
+.pov-sname{font-size:0.8rem;font-weight:600;color:#4b5563;transition:color 0.3s ease;}
+.pov-sdesc{font-size:0.68rem;color:#374151;margin-top:1px;transition:color 0.3s ease;}
+.pov-sbadge{font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);color:#374151;flex-shrink:0;transition:all 0.3s ease;}
+/* Active */
+.pov-step.active{background:rgba(59,130,246,0.08);border-color:rgba(59,130,246,0.25);box-shadow:0 0 16px rgba(59,130,246,0.07);}
+.pov-step.active .pov-sicon{background:rgba(59,130,246,0.14);border-color:rgba(59,130,246,0.28);color:#60a5fa;animation:povStepSpin 1.2s linear infinite;box-shadow:0 0 10px rgba(59,130,246,0.28);}
+@keyframes povStepSpin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}
+.pov-step.active .pov-sname{color:#93c5fd;}
+.pov-step.active .pov-sdesc{color:rgba(147,197,253,0.45);}
+.pov-step.active .pov-sbadge{background:rgba(59,130,246,0.14);border-color:rgba(59,130,246,0.3);color:#60a5fa;animation:povBadge 1.5s ease-in-out infinite;}
+@keyframes povBadge{0%,100%{opacity:0.75;}50%{opacity:1;}}
+/* Done */
+.pov-step.done{background:rgba(16,185,129,0.06);border-color:rgba(16,185,129,0.18);}
+.pov-step.done .pov-sicon{background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.24);color:#34d399;box-shadow:0 0 8px rgba(16,185,129,0.18);}
+.pov-step.done .pov-sname{color:#6ee7b7;}
+.pov-step.done .pov-sdesc{color:rgba(110,231,183,0.4);}
+.pov-step.done .pov-sbadge{background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.24);color:#34d399;}
+/* Error */
+.pov-step.error{background:rgba(239,68,68,0.06);border-color:rgba(239,68,68,0.2);}
+.pov-step.error .pov-sicon{background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.24);color:#f87171;box-shadow:0 0 8px rgba(239,68,68,0.18);}
+.pov-step.error .pov-sname{color:#fca5a5;}
+.pov-step.error .pov-sbadge{background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.24);color:#f87171;}
+</style>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    /* ══ SHARED PROGRESS OVERLAY HELPERS ══ */
+    function povShow(ovId, barId, pctId, txtId, iconId, btnId) {
+        document.getElementById(ovId).classList.add('show');
+        document.getElementById(btnId).disabled = true;
+        document.getElementById(ovId).querySelectorAll('.pov-step').forEach(s => {
+            s.className = 'pov-step';
+            s.querySelector('.pov-sbadge').textContent = 'Pending';
+        });
+        povSetBar(barId, pctId, 5);
+        document.getElementById(txtId).textContent = 'Sending request...';
+    }
+    function povHide(ovId, btnId) {
+        document.getElementById(ovId).classList.remove('show');
+        document.getElementById(btnId).disabled = false;
+    }
+    function povSetBar(barId, pctId, pct) {
+        document.getElementById(barId).style.width = pct + '%';
+        document.getElementById(pctId).textContent = pct + '%';
+    }
+    function povStepActive(id) {
+        const el = document.getElementById(id); if(!el) return;
+        el.className = 'pov-step active';
+        el.querySelector('.pov-sbadge').textContent = 'Running';
+    }
+    function povStepDone(id) {
+        const el = document.getElementById(id); if(!el) return;
+        el.className = 'pov-step done';
+        el.querySelector('.pov-sbadge').textContent = 'Done ✓';
+    }
+    function povStepError(id) {
+        const el = document.getElementById(id); if(!el) return;
+        el.className = 'pov-step error';
+        el.querySelector('.pov-sbadge').textContent = 'Failed';
+    }
+    function povRunSteps(steps) {
+        return steps.map((s, i) => setTimeout(() => {
+            if (i > 0) povStepDone(steps[i-1].id);
+            povStepActive(s.id);
+        }, s.delay || i * 600));
+    }
+    function povSuccess(ovId, barId, pctId, txtId, iconId, steps) {
+        steps.forEach(s => povStepDone(s.id));
+        document.getElementById(barId).style.width = '100%';
+        document.getElementById(pctId).textContent = '100%';
+        document.getElementById(txtId).textContent = 'Completed successfully!';
+        document.getElementById(iconId).innerHTML = `<svg width="34" height="34" viewBox="0 0 34 34" fill="none"><circle cx="17" cy="17" r="15" fill="rgba(16,185,129,0.15)" stroke="rgba(16,185,129,0.4)" stroke-width="1.5"/><path d="M9 17 L14.5 22.5 L25 12" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+    }
+    function povError(ovId, barId, txtId, iconId, btnId) {
+        document.getElementById(txtId).textContent = 'Operation failed';
+        document.getElementById(iconId).innerHTML = `<svg width="34" height="34" viewBox="0 0 34 34" fill="none"><circle cx="17" cy="17" r="15" fill="rgba(239,68,68,0.15)" stroke="rgba(239,68,68,0.4)" stroke-width="1.5"/><path d="M11 11 L23 23 M23 11 L11 23" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+    }
+
+    // Update summary in real-time
+    document.getElementById('username').addEventListener('input', function(e) {
+        document.getElementById('summary-username').textContent = e.target.value || '-';
+    });
+    document.getElementById('email').addEventListener('input', function(e) {
+        document.getElementById('summary-email').textContent = e.target.value || '-';
+    });
+    document.getElementById('is_admin').addEventListener('change', function(e) {
+        document.getElementById('summary-role').textContent = e.target.checked ? 'Administrator' : 'User';
+    });
+    document.getElementById('port_quota').addEventListener('input', function(e) {
+        document.getElementById('summary-quota').textContent = e.target.value;
+    });
+
+    function togglePassword() {
+        const p = document.getElementById('password');
+        const i = document.getElementById('passwordToggleIcon');
+        if (p.type === 'password') { p.type = 'text'; i.className = 'fas fa-eye-slash'; }
+        else { p.type = 'password'; i.className = 'fas fa-eye'; }
+    }
+
+    document.getElementById('createUserForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const username = document.getElementById('username').value.trim();
+        const email = document.getElementById('email').value.trim();
+        const password = document.getElementById('password').value;
+        const confirmPassword = document.getElementById('confirmPassword').value;
+        const is_admin = document.getElementById('is_admin').checked;
+        const port_quota = parseInt(document.getElementById('port_quota').value);
+
+        if (!username || !email || !password) { showToast('Please fill in all required fields', 'warning'); return; }
+        if (username.length < 3 || username.length > 32) { showToast('Username must be 3-32 characters', 'warning'); return; }
+        if (password.length < 8) { showToast('Password must be at least 8 characters', 'warning'); return; }
+        if (password !== confirmPassword) { showToast('Passwords do not match', 'warning'); return; }
+        if (!email.includes('@') || !email.split('@')[1].includes('.')) { showToast('Please enter a valid email address', 'warning'); return; }
+
+        povShow('userProgressOverlay', 'userProgressBar', 'userProgressPct', 'userProgressText', 'userProgressIcon', 'createUserBtn');
+        const steps = [
+            {id:'us-validate', delay:0},
+            {id:'us-create',   delay:500},
+            {id:'us-perms',    delay:1000},
+            {id:'us-done',     delay:1500},
+        ];
+        const timers = povRunSteps(steps);
+
+        try {
+            const response = await fetch('/admin/users/create', {
+                method: 'POST', headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({username, email, password, is_admin, port_quota})
+            });
+            const result = await response.json();
+            timers.forEach(t => clearTimeout(t));
+            if (result.success) {
+                povSuccess('userProgressOverlay','userProgressBar','userProgressPct','userProgressText','userProgressIcon', steps);
+                setTimeout(() => { povHide('userProgressOverlay','createUserBtn'); window.location.href = "{{ url_for('admin_users') }}"; }, 1800);
+            } else {
+                povError('userProgressOverlay','userProgressBar','userProgressText','userProgressIcon','createUserBtn');
+                setTimeout(() => { povHide('userProgressOverlay','createUserBtn'); showToast(result.error || 'Failed to create user', 'danger'); }, 1500);
+            }
+        } catch (error) {
+            timers.forEach(t => clearTimeout(t));
+            povHide('userProgressOverlay','createUserBtn');
+            showToast('Network error: ' + error.message, 'danger');
+        }
+    });
+</script>
+{% endblock %}

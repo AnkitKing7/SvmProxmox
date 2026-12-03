@@ -1,0 +1,490 @@
+{% extends "admin-base.html" %}
+
+{% block title %}Glow Effects - {{ panel_name }}{% endblock %}
+{% block header_title %}Glow Effects{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Glow Effects</span>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Glow page styles ── */
+.glow-preview-bar {
+    height: 6px;
+    border-radius: 4px;
+    margin-top: 0.5rem;
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.glow-swatch {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 2px solid var(--border-color);
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    flex-shrink: 0;
+}
+.glow-swatch:hover { transform: scale(1.15); }
+
+.intensity-btn {
+    flex: 1;
+    padding: 0.6rem 0;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    text-align: center;
+}
+.intensity-btn:hover,
+.intensity-btn.active {
+    border-color: var(--glow-c1, var(--accent-primary));
+    color: var(--text-primary);
+    background: rgba(79,154,245,0.12);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--glow-c1, var(--accent-primary)) 40%, transparent);
+}
+
+/* Live preview card */
+.preview-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 1.5rem;
+    transition: all 0.4s ease;
+    position: relative;
+    overflow: hidden;
+}
+.preview-card.glow-preview-active {
+    border-color: color-mix(in srgb, var(--preview-c1, #4f9af5) 50%, transparent);
+    box-shadow: 0 0 var(--preview-spread, 24px) color-mix(in srgb, var(--preview-c1, #4f9af5) 35%, transparent),
+                0 0 calc(var(--preview-spread, 24px) * 1.8) color-mix(in srgb, var(--preview-c2, #a78bfa) 15%, transparent);
+}
+.preview-card.glow-pulse-active {
+    animation: previewPulse 3s ease-in-out infinite;
+}
+@keyframes previewPulse {
+    0%,100% { box-shadow: 0 0 var(--preview-spread, 24px) color-mix(in srgb, var(--preview-c1, #4f9af5) 25%, transparent); }
+    50%      { box-shadow: 0 0 calc(var(--preview-spread, 24px) * 2) color-mix(in srgb, var(--preview-c1, #4f9af5) 50%, transparent),
+                           0 0 calc(var(--preview-spread, 24px) * 3) color-mix(in srgb, var(--preview-c2, #a78bfa) 20%, transparent); }
+}
+
+.preview-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 1.2rem;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    background: linear-gradient(135deg, var(--preview-c1, #4f9af5), var(--preview-c2, #a78bfa));
+    color: #fff;
+}
+.preview-btn.glow-preview-active {
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--preview-c1, #4f9af5) 50%, transparent);
+}
+.preview-btn.glow-pulse-active {
+    animation: previewPulse 3s ease-in-out infinite;
+}
+
+.preview-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 1rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+    transition: all 0.3s ease;
+}
+.preview-nav-item.glow-preview-active {
+    background: linear-gradient(90deg,
+        color-mix(in srgb, var(--preview-c1, #4f9af5) 25%, transparent),
+        color-mix(in srgb, var(--preview-c2, #a78bfa) 22%, transparent));
+    border: 1px solid color-mix(in srgb, var(--preview-c1, #4f9af5) 40%, transparent);
+    color: color-mix(in srgb, var(--preview-c1, #4f9af5) 90%, white);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--preview-c1, #4f9af5) 25%, transparent);
+}
+
+/* Toggle switch */
+.toggle-switch {
+    position: relative;
+    width: 48px;
+    height: 26px;
+    flex-shrink: 0;
+}
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 26px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+.toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 18px; height: 18px;
+    left: 3px; top: 3px;
+    background: var(--text-muted);
+    border-radius: 50%;
+    transition: all 0.3s ease;
+}
+.toggle-switch input:checked + .toggle-slider {
+    background: linear-gradient(135deg, var(--glow-c1, var(--accent-primary)), var(--glow-c2, var(--accent-secondary)));
+    border-color: transparent;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--glow-c1, var(--accent-primary)) 50%, transparent);
+}
+.toggle-switch input:checked + .toggle-slider::before {
+    transform: translateX(22px);
+    background: #fff;
+}
+
+.option-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid var(--border-light);
+}
+.option-row:last-child { border-bottom: none; }
+.option-label { font-size: 0.9rem; font-weight: 500; color: var(--text-primary); }
+.option-sub   { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<form method="POST" action="{{ url_for('admin_glow') }}" id="glowForm">
+
+<div style="display:grid;grid-template-columns:1fr 380px;gap:1.5rem;align-items:start;">
+
+    <!-- ── LEFT: Controls ── -->
+    <div>
+
+        <!-- Master toggle -->
+        <div class="card" style="margin-bottom:1.5rem;">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-star" style="color:var(--glow-c1,var(--accent-primary));margin-right:0.5rem;"></i>Glow Effects</h3>
+                <label class="toggle-switch">
+                    <input type="checkbox" name="glow_enabled" id="glowEnabled" {% if settings.glow_enabled == '1' %}checked{% endif %} onchange="updatePreview()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            <p style="font-size:0.85rem;color:var(--text-muted);margin-top:0.25rem;">
+                Enable or disable all glow effects across the panel. Individual options below let you fine-tune what glows.
+            </p>
+        </div>
+
+        <!-- Colours -->
+        <div class="card" style="margin-bottom:1.5rem;">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-palette" style="margin-right:0.5rem;"></i>Colours</h3>
+            </div>
+
+            <div class="grid grid-2" style="gap:1.25rem;">
+                <!-- Primary -->
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">Primary Glow Colour</label>
+                    <div style="display:flex;gap:0.6rem;align-items:center;">
+                        <input type="color" name="glow_color_primary" id="glowC1"
+                               value="{{ settings.glow_color_primary or '#4f9af5' }}"
+                               style="width:48px;height:40px;border:none;background:none;cursor:pointer;padding:0;"
+                               oninput="updatePreview()">
+                        <input type="text" id="glowC1Text" class="form-control"
+                               value="{{ settings.glow_color_primary or '#4f9af5' }}"
+                               style="font-family:monospace;font-size:0.9rem;"
+                               oninput="syncColor('glowC1','glowC1Text');updatePreview()">
+                    </div>
+                    <div class="glow-preview-bar" id="bar1"></div>
+                    <!-- Presets -->
+                    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.6rem;">
+                        {% for c in ['#4f9af5','#6366f1','#10b981','#f59e0b','#ef4444','#ec4899','#00f5ff','#bf00ff','#ff6b00','#ffffff'] %}
+                        <div class="glow-swatch" style="background:{{ c }};" onclick="setColor('glowC1','glowC1Text','{{ c }}');updatePreview()" title="{{ c }}"></div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Secondary -->
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">Secondary Glow Colour</label>
+                    <div style="display:flex;gap:0.6rem;align-items:center;">
+                        <input type="color" name="glow_color_secondary" id="glowC2"
+                               value="{{ settings.glow_color_secondary or '#a78bfa' }}"
+                               style="width:48px;height:40px;border:none;background:none;cursor:pointer;padding:0;"
+                               oninput="updatePreview()">
+                        <input type="text" id="glowC2Text" class="form-control"
+                               value="{{ settings.glow_color_secondary or '#a78bfa' }}"
+                               style="font-family:monospace;font-size:0.9rem;"
+                               oninput="syncColor('glowC2','glowC2Text');updatePreview()">
+                    </div>
+                    <div class="glow-preview-bar" id="bar2"></div>
+                    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.6rem;">
+                        {% for c in ['#a78bfa','#6366f1','#34d399','#fbbf24','#f87171','#f472b6','#00ff88','#ff00ff','#ff9a4d','#94a3b8'] %}
+                        <div class="glow-swatch" style="background:{{ c }};" onclick="setColor('glowC2','glowC2Text','{{ c }}');updatePreview()" title="{{ c }}"></div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Intensity -->
+        <div class="card" style="margin-bottom:1.5rem;">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-sliders-h" style="margin-right:0.5rem;"></i>Intensity</h3>
+            </div>
+            <input type="hidden" name="glow_intensity" id="glowIntensity" value="{{ settings.glow_intensity or 'medium' }}">
+            <div style="display:flex;gap:0.75rem;">
+                <button type="button" class="intensity-btn {% if (settings.glow_intensity or 'medium') == 'low' %}active{% endif %}"
+                        onclick="setIntensity('low')">
+                    <i class="fas fa-circle" style="font-size:0.6rem;"></i> Low
+                </button>
+                <button type="button" class="intensity-btn {% if (settings.glow_intensity or 'medium') == 'medium' %}active{% endif %}"
+                        onclick="setIntensity('medium')">
+                    <i class="fas fa-circle" style="font-size:0.8rem;"></i> Medium
+                </button>
+                <button type="button" class="intensity-btn {% if (settings.glow_intensity or 'medium') == 'high' %}active{% endif %}"
+                        onclick="setIntensity('high')">
+                    <i class="fas fa-circle" style="font-size:1rem;"></i> High
+                </button>
+            </div>
+        </div>
+
+        <!-- Options -->
+        <div class="card" style="margin-bottom:1.5rem;">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-sliders-h" style="margin-right:0.5rem;"></i>Options</h3>
+            </div>
+
+            <div class="option-row">
+                <div>
+                    <div class="option-label">Cards</div>
+                    <div class="option-sub">Glow on dashboard and content cards</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" name="glow_cards" {% if settings.glow_cards == '1' %}checked{% endif %} onchange="updatePreview()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="option-row">
+                <div>
+                    <div class="option-label">Sidebar / Nav</div>
+                    <div class="option-sub">Glow on active navigation items</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" name="glow_sidebar" {% if settings.glow_sidebar == '1' %}checked{% endif %} onchange="updatePreview()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="option-row">
+                <div>
+                    <div class="option-label">Buttons</div>
+                    <div class="option-sub">Glow on primary action buttons</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" name="glow_buttons" {% if settings.glow_buttons == '1' %}checked{% endif %} onchange="updatePreview()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="option-row">
+                <div>
+                    <div class="option-label">Animated Pulse</div>
+                    <div class="option-sub">Glow breathes in and out continuously</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" name="glow_pulse" {% if settings.glow_pulse == '1' %}checked{% endif %} onchange="updatePreview()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Save -->
+        <div style="display:flex;gap:1rem;justify-content:flex-end;">
+            <button type="button" class="btn btn-outline" onclick="resetDefaults()">
+                <i class="fas fa-undo"></i> Reset Defaults
+            </button>
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-save"></i> Save Glow Settings
+            </button>
+        </div>
+    </div>
+
+    <!-- ── RIGHT: Live Preview ── -->
+    <div style="position:sticky;top:90px;">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-eye" style="margin-right:0.5rem;"></i>Live Preview</h3>
+                <span style="font-size:0.75rem;color:var(--text-muted);">Updates as you change settings</span>
+            </div>
+
+            <!-- Card preview -->
+            <div style="margin-bottom:1rem;">
+                <div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:0.5rem;">Card</div>
+                <div class="preview-card" id="previewCard">
+                    <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+                        <div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--preview-c1,#4f9af5),var(--preview-c2,#a78bfa));display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.1rem;">
+                            <i class="fas fa-server"></i>
+                        </div>
+                        <div>
+                            <div style="font-weight:600;font-size:0.9rem;">VPS Node</div>
+                            <div style="font-size:0.75rem;color:var(--text-muted);">Running · 2 cores · 4 GB</div>
+                        </div>
+                    </div>
+                    <div style="height:6px;border-radius:4px;background:var(--bg-tertiary);overflow:hidden;">
+                        <div style="width:62%;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--preview-c1,#4f9af5),var(--preview-c2,#a78bfa));"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Nav item preview -->
+            <div style="margin-bottom:1rem;">
+                <div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:0.5rem;">Nav Item</div>
+                <div class="preview-nav-item" id="previewNav">
+                    <i class="fas fa-tachometer-alt"></i>
+                    Dashboard
+                </div>
+            </div>
+
+            <!-- Button preview -->
+            <div>
+                <div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:0.5rem;">Button</div>
+                <button type="button" class="preview-btn" id="previewBtn">
+                    <i class="fas fa-plus"></i> Create VPS
+                </button>
+            </div>
+
+            <!-- Colour gradient bar -->
+            <div style="margin-top:1.25rem;">
+                <div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:0.5rem;">Gradient</div>
+                <div id="previewGradientBar" style="height:10px;border-radius:6px;transition:all 0.3s ease;"></div>
+            </div>
+        </div>
+    </div>
+
+</div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function getC1() { return document.getElementById('glowC1').value; }
+function getC2() { return document.getElementById('glowC2').value; }
+function getIntensity() { return document.getElementById('glowIntensity').value; }
+function isEnabled() { return document.getElementById('glowEnabled').checked; }
+function isChecked(name) {
+    const el = document.querySelector(`input[name="${name}"]`);
+    return el ? el.checked : false;
+}
+
+function spreadForIntensity(i) {
+    return i === 'low' ? '14px' : (i === 'high' ? '36px' : '24px');
+}
+
+function updatePreview() {
+    const c1 = getC1(), c2 = getC2();
+    const intensity = getIntensity();
+    const enabled = isEnabled();
+    const spread = spreadForIntensity(intensity);
+    const pulse = isChecked('glow_pulse');
+    const cards = isChecked('glow_cards');
+    const sidebar = isChecked('glow_sidebar');
+    const buttons = isChecked('glow_buttons');
+
+    // Update CSS vars on preview elements
+    const root = document.documentElement;
+    root.style.setProperty('--preview-c1', c1);
+    root.style.setProperty('--preview-c2', c2);
+    root.style.setProperty('--preview-spread', spread);
+
+    // Colour bars
+    document.getElementById('bar1').style.background = `linear-gradient(90deg, ${c1}, transparent)`;
+    document.getElementById('bar1').style.boxShadow = `0 0 8px ${c1}80`;
+    document.getElementById('bar2').style.background = `linear-gradient(90deg, ${c2}, transparent)`;
+    document.getElementById('bar2').style.boxShadow = `0 0 8px ${c2}80`;
+
+    // Gradient bar
+    document.getElementById('previewGradientBar').style.background = `linear-gradient(90deg, ${c1}, ${c2})`;
+    document.getElementById('previewGradientBar').style.boxShadow = `0 0 ${spread} ${c1}60`;
+
+    // Card
+    const card = document.getElementById('previewCard');
+    card.classList.toggle('glow-preview-active', enabled && cards);
+    card.classList.toggle('glow-pulse-active', enabled && cards && pulse);
+
+    // Nav
+    const nav = document.getElementById('previewNav');
+    nav.classList.toggle('glow-preview-active', enabled && sidebar);
+    nav.classList.toggle('glow-pulse-active', enabled && sidebar && pulse);
+
+    // Button
+    const btn = document.getElementById('previewBtn');
+    btn.style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
+    btn.classList.toggle('glow-preview-active', enabled && buttons);
+    btn.classList.toggle('glow-pulse-active', enabled && buttons && pulse);
+}
+
+function syncColor(pickerId, textId) {
+    const text = document.getElementById(textId).value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(text)) {
+        document.getElementById(pickerId).value = text;
+    }
+}
+
+function setColor(pickerId, textId, hex) {
+    document.getElementById(pickerId).value = hex;
+    document.getElementById(textId).value = hex;
+}
+
+function setIntensity(val) {
+    document.getElementById('glowIntensity').value = val;
+    document.querySelectorAll('.intensity-btn').forEach(b => b.classList.remove('active'));
+    event.currentTarget.classList.add('active');
+    updatePreview();
+}
+
+function resetDefaults() {
+    setColor('glowC1','glowC1Text','#4f9af5');
+    setColor('glowC2','glowC2Text','#a78bfa');
+    setIntensity('medium');
+    document.getElementById('glowEnabled').checked = true;
+    ['glow_cards','glow_sidebar','glow_buttons','glow_pulse'].forEach(n => {
+        const el = document.querySelector(`input[name="${n}"]`);
+        if (el) el.checked = true;
+    });
+    updatePreview();
+    // fix intensity button highlight
+    document.querySelectorAll('.intensity-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.intensity-btn')[1].classList.add('active');
+}
+
+// Sync text → picker on blur
+document.getElementById('glowC1Text').addEventListener('blur', function() {
+    syncColor('glowC1','glowC1Text'); updatePreview();
+});
+document.getElementById('glowC2Text').addEventListener('blur', function() {
+    syncColor('glowC2','glowC2Text'); updatePreview();
+});
+
+// Init on load
+updatePreview();
+</script>
+{% endblock %}

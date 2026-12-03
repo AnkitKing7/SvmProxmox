@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Administration{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Admin</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- Quick Stats -->
+<div class="grid grid-4" style="margin-bottom: 2rem;">
+    <div class="stat-card">
+        <div class="stat-icon primary">
+            <i class="fas fa-users"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-label">Total Users</div>
+            <div class="stat-value">{{ total_users }}</div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon success">
+            <i class="fas fa-server"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-label">Total VPS</div>
+            <div class="stat-value">{{ total_vps }}</div>
+            <div class="stat-change">{{ running_vps }} running</div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon warning">
+            <i class="fas fa-ban"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-label">Suspended VPS</div>
+            <div class="stat-value">{{ suspended_vps }}</div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon danger">
+            <i class="fas fa-plug"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-label">Port Usage</div>
+            <div class="stat-value">{{ used_ports }}/{{ total_ports }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- System Health -->
+<div class="grid grid-2" style="margin-bottom: 2rem;">
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas fa-heartbeat"></i>
+                System Health
+            </h3>
+        </div>
+        
+        <div style="margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                <span>CPU Usage</span>
+                <span>{{ host_stats.cpu|round(1) }}%</span>
+            </div>
+            <div class="progress">
+                <div class="progress-bar {% if host_stats.cpu > 80 %}danger{% elif host_stats.cpu > 60 %}warning{% else %}success{% endif %}" 
+                     style="width: {{ host_stats.cpu }}%;"></div>
+            </div>
+        </div>
+
+        <div style="margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                <span>RAM Usage</span>
+                <span>{{ host_stats.ram.percent|round(1) }}% ({{ host_stats.ram.used }}MB / {{ host_stats.ram.total }}MB)</span>
+            </div>
+            <div class="progress">
+                <div class="progress-bar {% if host_stats.ram.percent > 80 %}danger{% elif host_stats.ram.percent > 60 %}warning{% else %}success{% endif %}" 
+                     style="width: {{ host_stats.ram.percent }}%;"></div>
+            </div>
+        </div>
+
+        <div>
+            {% set disk_pct_raw = host_stats.disk.percent|string|replace('%','') %}
+            {% set disk_pct = disk_pct_raw|int(default=0) if disk_pct_raw != 'Unknown' else 0 %}
+            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                <span>Disk Usage</span>
+                <span>{{ host_stats.disk.percent }}</span>
+            </div>
+            <div class="progress">
+                <div class="progress-bar {% if disk_pct > 80 %}danger{% elif disk_pct > 60 %}warning{% else %}success{% endif %}" 
+                     style="width: {{ disk_pct }}%;"></div>
+            </div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">
+                {{ host_stats.disk.used }} / {{ host_stats.disk.total }} (Free: {{ host_stats.disk.free }})
+            </div>
+        </div>
+
+        <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-color);">
+            <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                <div>
+                    <span style="color: var(--text-muted);">Uptime:</span>
+                    <span class="badge badge-info">{{ host_stats.uptime }}</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted);">Nodes Online:</span>
+                    <span class="badge badge-success">{{ online_nodes }}/{{ total_nodes }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas fa-bolt"></i>
+                Quick Actions
+            </h3>
+        </div>
+
+        <div class="grid grid-2" style="gap: 1rem;">
+            <a href="{{ url_for('admin_vps_create') }}" class="btn btn-primary btn-block">
+                <i class="fas fa-plus"></i> New VPS
+            </a>
+            <a href="{{ url_for('admin_users') }}" class="btn btn-outline btn-block">
+                <i class="fas fa-users"></i> Manage Users
+            </a>
+            <a href="{{ url_for('admin_nodes') }}" class="btn btn-outline btn-block">
+                <i class="fas fa-network-wired"></i> Manage Nodes
+            </a>
+            <a href="{{ url_for('admin_settings') }}" class="btn btn-outline btn-block">
+                <i class="fas fa-cog"></i> Settings
+            </a>
+            <button class="btn btn-warning btn-block" onclick="runResourceCheck()">
+                <i class="fas fa-search"></i> Check Resources
+            </button>
+            <button class="btn btn-danger btn-block" onclick="emergencyStopAll()">
+                <i class="fas fa-stop-circle"></i> Emergency Stop
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Node Status -->
+<div class="card" style="margin-bottom: 2rem;">
+    <div class="card-header">
+        <h3 class="card-title">
+            <i class="fas fa-network-wired"></i>
+            Node Status
+        </h3>
+        <button class="btn btn-sm btn-outline" onclick="refreshNodes()">
+            <i class="fas fa-sync-alt"></i> Refresh
+        </button>
+    </div>
+
+    <div class="grid grid-3">
+        {% for node in node_status %}
+        <div class="stat-card" style="padding: 1rem;">
+            <div style="display: flex; align-items: center; gap: 1rem; width: 100%;">
+                <div class="stat-icon {% if node.online %}success{% else %}danger{% endif %}" style="width: 40px; height: 40px;">
+                    <i class="fas fa-{% if node.online %}check-circle{% else %}exclamation-circle{% endif %}"></i>
+                </div>
+                <div style="flex: 1;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-weight: 600;">{{ node.name }}</span>
+                        <span class="badge badge-{{ 'success' if node.online else 'danger' }}">
+                            {{ node.status }}
+                        </span>
+                    </div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted);">{{ node.location }}</div>
+                    <div style="margin-top: 0.5rem;">
+                        <span class="badge badge-info">{{ node.vps_count }}/{{ node.total_vps }} VPS</span>
+                        {% if node.online and node.stats %}
+                        <span class="badge" style="background-color: var(--bg-tertiary);">
+                            CPU: {{ node.stats.cpu|round(1) }}%
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% if node.online and node.stats %}
+            <div style="margin-top: 1rem;">
+                <div style="display: flex; justify-content: space-between; font-size: 0.7rem;">
+                    <span>RAM: {{ node.stats.ram.percent|round(1) }}%</span>
+                    <span>Disk: {{ node.stats.disk.percent }}</span>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Protection Events -->
+<div class="card" style="margin-bottom: 2rem;">
+    <div class="card-header">
+        <h3 class="card-title">
+            <i class="fas fa-shield-alt" style="color: var(--accent-danger);"></i>
+            Protection Events
+        </h3>
+        <a href="/api/admin/protection/events" class="btn btn-sm btn-outline" target="_blank">
+            <i class="fas fa-external-link-alt"></i> View All
+        </a>
+    </div>
+    <div id="protectionEventsContainer">
+        <div style="text-align: center; padding: 1.5rem; color: var(--text-muted);">
+            <i class="fas fa-spinner fa-spin"></i> Loading protection events...
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Run resource check
+    async function runResourceCheck() {
+        if (!confirm('Run resource check on all VPS? This may suspend VPS with high usage.')) {
+            return;
+        }
+
+        showLoading();
+
+        try {
+            const response = await fetch('/admin/resource-check', {
+                method: 'POST'
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast(`Resource check complete. ${result.suspended} VPS suspended.`, 'success');
+            } else {
+                showToast(result.error || 'Resource check failed', 'danger');
+            }
+        } catch (error) {
+            console.error('Resource check error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Emergency stop all VPS
+    async function emergencyStopAll() {
+        if (!confirm('⚠️ EMERGENCY STOP\n\nThis will force-stop ALL VPS on ALL nodes immediately.\nThis cannot be undone.\n\nAre you absolutely sure?')) return;
+
+        // Show progress overlay
+        _esShow();
+
+        try {
+            const response = await fetch('/admin/emergency-stop-all', { method: 'POST' });
+            const result   = await response.json();
+
+            if (result.success) {
+                _esFinish(result);
+            } else {
+                _esFail(result.error || 'Emergency stop failed');
+            }
+        } catch (error) {
+            console.error('Emergency stop error:', error);
+            _esFail('Network error: ' + error.message);
+        }
+    }
+
+    /* ── Emergency Stop Overlay helpers ── */
+    function _esShow() {
+        // Build overlay if not already present
+        if (!document.getElementById('esOverlay')) {
+            document.body.insertAdjacentHTML('beforeend', `
+            <div id="esOverlay" style="
+                display:flex;position:fixed;inset:0;z-index:99999;
+                background:rgba(2,4,12,0.96);backdrop-filter:blur(16px);
+                align-items:center;justify-content:center;padding:1rem;">
+              <div style="
+                  position:relative;width:100%;max-width:480px;
+                  background:linear-gradient(145deg,rgba(9,11,19,0.99),rgba(14,16,26,0.97));
+                  border:1px solid rgba(239,68,68,0.3);border-radius:24px;
+                  padding:2.25rem 1.75rem 1.75rem;
+                  box-shadow:0 0 60px rgba(239,68,68,0.15),0 40px 100px rgba(0,0,0,0.95);
+                  overflow:hidden;animation:esIn 0.4s cubic-bezier(0.16,1,0.3,1);">
+                <div style="position:absolute;top:0;left:8%;width:84%;height:1px;
+                     background:linear-gradient(90deg,transparent,rgba(239,68,68,0.8),transparent);
+                     animation:esTL 2s ease-in-out infinite;"></div>
+                <!-- Icon -->
+                <div style="text-align:center;margin-bottom:1.25rem;">
+                  <div id="esIcon" style="
+                      width:72px;height:72px;border-radius:18px;margin:0 auto;
+                      background:linear-gradient(135deg,rgba(239,68,68,0.18),rgba(245,158,11,0.12));
+                      border:1px solid rgba(239,68,68,0.35);
+                      display:flex;align-items:center;justify-content:center;
+                      animation:esFloat 3s ease-in-out infinite;
+                      box-shadow:0 0 24px rgba(239,68,68,0.25);">
+                    <i class="fas fa-stop-circle" style="font-size:1.8rem;color:#f87171;"></i>
+                  </div>
+                </div>
+                <div id="esTitle" style="text-align:center;font-size:1.3rem;font-weight:800;
+                     background:linear-gradient(135deg,#f0f4f8,#fca5a5,#fbbf24);
+                     -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+                     background-clip:text;margin-bottom:0.3rem;">Emergency Stop</div>
+                <div id="esSub" style="text-align:center;font-size:0.8rem;
+                     color:rgba(160,168,184,0.65);margin-bottom:1.75rem;">
+                  Force-stopping all VPS…
+                </div>
+                <!-- Bar -->
+                <div style="margin-bottom:1.5rem;">
+                  <div style="height:9px;background:rgba(255,255,255,0.05);border-radius:5px;
+                       overflow:hidden;border:1px solid rgba(255,255,255,0.04);margin-bottom:0.4rem;">
+                    <div id="esBar" style="height:100%;width:5%;border-radius:5px;
+                         background:linear-gradient(90deg,#ef4444,#f59e0b,#ef4444);
+                         background-size:200% 100%;
+                         transition:width 0.6s cubic-bezier(0.4,0,0.2,1);
+                         box-shadow:0 0 10px rgba(239,68,68,0.6);
+                         animation:esBarGrad 2s linear infinite;position:relative;overflow:hidden;">
+                      <div style="position:absolute;inset:0;
+                           background:linear-gradient(90deg,transparent,rgba(255,255,255,0.28),transparent);
+                           animation:esShimmer 1.8s ease-in-out infinite;"></div>
+                    </div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;">
+                    <span id="esPct" style="font-size:0.82rem;font-weight:800;
+                          background:linear-gradient(135deg,#f87171,#fbbf24);
+                          -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+                          background-clip:text;">5%</span>
+                    <span id="esCount" style="font-size:0.72rem;color:rgba(107,114,128,0.8);">
+                      Stopping…
+                    </span>
+                  </div>
+                </div>
+                <!-- Results list -->
+                <div id="esResults" style="
+                    max-height:200px;overflow-y:auto;
+                    display:flex;flex-direction:column;gap:0.35rem;">
+                </div>
+              </div>
+            </div>
+            <style>
+            @keyframes esIn{from{opacity:0;transform:translateY(28px) scale(0.96);}to{opacity:1;transform:translateY(0) scale(1);}}
+            @keyframes esTL{0%,100%{opacity:0.5;}50%{opacity:1;}}
+            @keyframes esFloat{0%,100%{transform:translateY(0);}50%{transform:translateY(-5px);}}
+            @keyframes esBarGrad{0%{background-position:0% 50%;}100%{background-position:200% 50%;}}
+            @keyframes esShimmer{0%{transform:translateX(-100%);}100%{transform:translateX(200%);}}
+            @keyframes esSpin{to{transform:rotate(360deg);}}
+            </style>`);
+        }
+        document.getElementById('esOverlay').style.display = 'flex';
+        document.getElementById('esBar').style.width = '5%';
+        document.getElementById('esPct').textContent  = '5%';
+        document.getElementById('esSub').textContent  = 'Force-stopping all VPS…';
+        document.getElementById('esResults').innerHTML = '';
+        document.getElementById('esTitle').textContent = 'Emergency Stop';
+        document.getElementById('esIcon').innerHTML =
+            '<i class="fas fa-stop-circle" style="font-size:1.8rem;color:#f87171;animation:esSpin 1s linear infinite;"></i>';
+
+        // Animate bar to 80% while waiting
+        setTimeout(() => {
+            document.getElementById('esBar').style.width = '80%';
+            document.getElementById('esPct').textContent = '80%';
+        }, 400);
+    }
+
+    function _esFinish(result) {
+        const bar   = document.getElementById('esBar');
+        const pct   = document.getElementById('esPct');
+        const sub   = document.getElementById('esSub');
+        const title = document.getElementById('esTitle');
+        const icon  = document.getElementById('esIcon');
+        const list  = document.getElementById('esResults');
+        const count = document.getElementById('esCount');
+
+        bar.style.width = '100%';
+        pct.textContent = '100%';
+        count.textContent = `${result.stopped} / ${result.total} stopped`;
+
+        const allOk = result.failed === 0;
+        title.textContent = allOk ? 'All VPS Stopped' : `${result.stopped} Stopped, ${result.failed} Failed`;
+        sub.textContent   = allOk
+            ? `${result.stopped} VPS force-stopped successfully.`
+            : `${result.stopped} stopped · ${result.failed} failed`;
+
+        icon.innerHTML = allOk
+            ? `<svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                 <circle cx="18" cy="18" r="15" fill="rgba(16,185,129,0.15)" stroke="rgba(16,185,129,0.4)" stroke-width="1.5"/>
+                 <path d="M10 18 L15.5 23.5 L26 13" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+               </svg>`
+            : `<i class="fas fa-exclamation-triangle" style="font-size:1.8rem;color:#f59e0b;"></i>`;
+
+        // Show per-VPS results
+        (result.results || []).forEach(r => {
+            const row = document.createElement('div');
+            row.style.cssText = `display:flex;align-items:center;gap:0.6rem;padding:0.45rem 0.7rem;
+                border-radius:8px;font-size:0.78rem;
+                background:${r.success ? 'rgba(16,185,129,0.06)' : 'rgba(239,68,68,0.06)'};
+                border:1px solid ${r.success ? 'rgba(16,185,129,0.18)' : 'rgba(239,68,68,0.18)'};`;
+            row.innerHTML = `
+                <i class="fas ${r.success ? 'fa-check-circle' : 'fa-times-circle'}"
+                   style="color:${r.success ? '#34d399' : '#f87171'};flex-shrink:0;"></i>
+                <span style="flex:1;color:${r.success ? '#6ee7b7' : '#fca5a5'};
+                      font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                  ${r.container}
+                </span>
+                <span style="color:rgba(160,168,184,0.5);font-size:0.7rem;">${r.owner || ''}</span>`;
+            list.appendChild(row);
+        });
+
+        // Auto-close after 4s
+        setTimeout(() => {
+            document.getElementById('esOverlay').style.display = 'none';
+            showToast(
+                `Emergency stop: ${result.stopped}/${result.total} VPS stopped.` +
+                (result.failed ? ` ${result.failed} failed.` : ''),
+                allOk ? 'warning' : 'danger'
+            );
+            // Reload to reflect new statuses
+            setTimeout(() => location.reload(), 800);
+        }, 4000);
+    }
+
+    function _esFail(msg) {
+        document.getElementById('esBar').style.width = '100%';
+        document.getElementById('esSub').textContent = msg;
+        document.getElementById('esIcon').innerHTML =
+            `<svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+               <circle cx="18" cy="18" r="15" fill="rgba(239,68,68,0.15)" stroke="rgba(239,68,68,0.4)" stroke-width="1.5"/>
+               <path d="M12 12 L24 24 M24 12 L12 24" stroke="#f87171" stroke-width="2.5" stroke-linecap="round"/>
+             </svg>`;
+        setTimeout(() => {
+            document.getElementById('esOverlay').style.display = 'none';
+            showToast(msg, 'danger');
+        }, 2500);
+    }
+
+    // Refresh nodes
+    function refreshNodes() {
+        showLoading();
+        window.location.reload();
+    }
+
+    // Load protection events
+    (function loadProtectionEvents() {
+        fetch('/api/admin/protection/events')
+            .then(r => r.json())
+            .then(data => {
+                const container = document.getElementById('protectionEventsContainer');
+                if (!data.success || !data.events.length) {
+                    container.innerHTML = '<div style="text-align:center;padding:1.5rem;color:var(--text-muted);"><i class="fas fa-shield-alt"></i> No protection events recorded.</div>';
+                    return;
+                }
+                const typeColors = { mining_detected: 'danger', ddos_detected: 'danger', high_resource: 'warning', auto_recovery: 'info', auto_suspend: 'warning' };
+                const typeIcons = { mining_detected: 'fa-skull-crossbones', ddos_detected: 'fa-bolt', high_resource: 'fa-tachometer-alt', auto_recovery: 'fa-sync-alt', auto_suspend: 'fa-pause-circle' };
+                let html = '<div class="table-responsive"><table class="table"><thead><tr><th>Type</th><th>VPS</th><th>Action</th><th>Time</th></tr></thead><tbody>';
+                data.events.slice(0, 10).forEach(e => {
+                    const color = typeColors[e.event_type] || 'info';
+                    const icon = typeIcons[e.event_type] || 'fa-shield-alt';
+                    html += `<tr>
+                        <td><span class="badge badge-${color}"><i class="fas ${icon}"></i> ${e.event_type.replace(/_/g,' ')}</span></td>
+                        <td>${e.container_name || e.hostname || '-'}</td>
+                        <td>${e.action_taken || '-'}</td>
+                        <td style="color:var(--text-muted);font-size:0.8rem;">${e.created_at ? e.created_at.substring(0,16).replace('T',' ') : '-'}</td>
+                    </tr>`;
+                });
+                html += '</tbody></table></div>';
+                container.innerHTML = html;
+            })
+            .catch(() => {
+                document.getElementById('protectionEventsContainer').innerHTML = '<div style="text-align:center;padding:1rem;color:var(--text-muted);">Could not load events.</div>';
+            });
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,2111 @@
+{% extends "base.html" %}
+{% block title %}{{ vps.hostname or vps.container_name }} - {{ panel_name }}{% endblock %}
+{% block header_title %}{{ vps.hostname or vps.container_name }}{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_list') }}" class="breadcrumb-item">My VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">{{ vps.hostname or vps.container_name }}</span>
+</div>
+{% endblock %}
+{% block content %}
+<!-- VPS Header -->
+<div class="card" style="margin-bottom: 1.5rem;">
+    <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 1rem;">
+            <div class="user-avatar" style="width: 64px; height: 64px; background: linear-gradient(135deg, var(--accent-primary), var(--accent-primary-hover));">
+                <i class="fas fa-server" style="font-size: 2rem;"></i>
+            </div>
+            <div>
+                <h2 style="font-size: 1.5rem; margin-bottom: 0.25rem;">{{ vps.hostname or vps.container_name }}</h2>
+                <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                    <span class="badge badge-info">ID: {{ vps.id }}</span>
+                    <span class="badge" style="background-color: var(--bg-tertiary);">
+                        <i class="fas fa-calendar"></i> Created {{ vps.created_at|relative_time }}
+                    </span>
+                </div>
+            </div>
+        </div>
+       
+        <div style="margin-left: auto; display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            {% if not vps.suspended %}
+            <button class="btn btn-{% if stats.status == 'running' %}warning{% else %}success{% endif %}"
+                    onclick="controlVPS('{{ vps.id }}', '{% if stats.status == 'running' %}stop{% else %}start{% endif %}')">
+                <i class="fas fa-{% if stats.status == 'running' %}stop{% else %}play{% endif %}"></i>
+                <span>{% if stats.status == 'running' %}Stop{% else %}Start{% endif %}</span>
+            </button>
+           
+            {% if stats.status == 'running' %}
+            <button class="btn btn-outline" onclick="controlVPS('{{ vps.id }}', 'restart')">
+                <i class="fas fa-sync-alt"></i>
+                <span>Restart</span>
+            </button>
+            {% endif %}
+           
+            <a href="{{ url_for('vps_console', vps_id=vps.id) }}" class="btn btn-primary">
+                <i class="fas fa-terminal"></i>
+                <span>Console</span>
+            </a>
+            
+            <a href="{{ url_for('vps_files', vps_id=vps.id) }}" class="btn btn-outline">
+                <i class="fas fa-folder-open"></i>
+                <span>Files</span>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Quick Stats -->
+<div class="grid grid-4" style="margin-bottom: 1.5rem;">
+    <div class="stat-card">
+        <div class="stat-icon primary">
+            <i class="fas fa-microchip"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-label">CPU</div>
+            <div class="stat-value">{{ vps.cpu }} Cores</div>
+            {% if stats.status == 'running' %}
+            <div class="stat-change">
+                <span class="badge {% if (stats.cpu|default(0)) > 80 %}danger{% elif (stats.cpu|default(0)) > 60 %}warning{% else %}success{% endif %}">
+                    {{ (stats.cpu|default(0))|round(1) }}% Used
+                </span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon success">
+            <i class="fas fa-memory"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-label">RAM</div>
+            <div class="stat-value">{{ vps.ram }}</div>
+            {% if stats.status == 'running' %}
+            <div class="stat-change">
+                <span class="badge {% if (stats.ram.pct|default(0)) > 80 %}danger{% elif (stats.ram.pct|default(0)) > 60 %}warning{% else %}success{% endif %}">
+                    {{ (stats.ram.used|default(0))|round }}MB / {{ stats.ram.total|default(0) }}MB
+                </span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon warning">
+            <i class="fas fa-hdd"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-label">Storage</div>
+            <div class="stat-value">{{ vps.storage }}</div>
+            {% if stats.status == 'running' and stats.disk.use_percent|default('0%') != 'Unknown' and stats.disk.use_percent|default('0%') != '0%' %}
+            <div class="stat-change">
+                <span class="badge {% if (stats.disk.use_percent|default('0%')|replace('%','')|int) > 80 %}danger{% elif (stats.disk.use_percent|default('0%')|replace('%','')|int) > 60 %}warning{% else %}success{% endif %}">
+                    {{ stats.disk.use_percent|default('0%') }} Used
+                </span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon danger">
+            <i class="fas fa-network-wired"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-label">Network</div>
+            <div class="stat-value" style="font-size: 1rem; word-break: break-all;">
+                {{ display_ip }}
+            </div>
+            {% if vps.ip_alias %}
+            <div class="stat-change">
+                <span class="badge badge-info">Alias</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Main Content Tabs -->
+<div class="tabs">
+    <div class="tab active" onclick="showTab('overview')">Overview</div>
+    <div class="tab" onclick="showTab('performance')">Performance</div>
+    <div class="tab" onclick="showTab('ports')">Port Forwarding</div>
+    <div class="tab" onclick="showTab('settings')">Settings</div>
+</div>
+
+<!-- Overview Tab -->
+<div id="tab-overview" class="tab-content active">
+    <div class="grid grid-2" style="margin-top: 1.5rem;">
+        <!-- System Information -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="fas fa-info-circle"></i>
+                    System Information
+                </h3>
+            </div>
+            <table style="width: 100%;">
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">Hostname</td>
+                    <td style="padding: 0.75rem 0; font-weight: 500;">{{ vps.hostname or vps.container_name }}</td>
+                </tr>
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">Container Name</td>
+                    <td style="padding: 0.75rem 0; font-family: monospace;">{{ vps.container_name }}</td>
+                </tr>
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">Operating System</td>
+                    <td style="padding: 0.75rem 0;">
+                        <span class="badge badge-info">
+                            <i class="{{ os_icon|get_os_icon }}"></i>
+                            {{ vps.os_version }}
+                        </span>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">Status</td>
+                    <td style="padding: 0.75rem 0;">
+                        <div class="status-indicator">
+                            <span class="status-dot {% if vps.suspended %}suspended{% elif stats.status == 'running' %}running{% else %}stopped{% endif %}"></span>
+                            <span>{% if vps.suspended %}Suspended{% elif stats.status == 'running' %}Running{% else %}Stopped{% endif %}</span>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">Node</td>
+                    <td style="padding: 0.75rem 0;">{{ node.name }} ({{ node.location }})</td>
+                </tr>
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">IP Address</td>
+                    <td style="padding: 0.75rem 0; font-family: monospace;">
+                        {% if vps.ip_address %}
+                        {{ vps.ip_address }}
+                        {% else %}
+                        <span class="text-muted">Not assigned</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% if vps.ip_alias %}
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">IP Alias</td>
+                    <td style="padding: 0.75rem 0; font-family: monospace;">{{ vps.ip_alias }}</td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">Console IP</td>
+                    <td style="padding: 0.75rem 0; font-family: monospace;">
+                        {% if private_ip and private_ip != 'N/A' %}
+                        <span style="display:inline-flex;align-items:center;gap:0.4rem;">
+                            <i class="fas fa-terminal" style="color:var(--accent-primary);font-size:0.75rem;"></i>
+                            {{ private_ip }}
+                        </span>
+                        {% else %}
+                        <span style="color:var(--text-muted);">{{ private_ip }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">Created</td>
+                    <td style="padding: 0.75rem 0;">{{ vps.created_at|relative_time }}</td>
+                </tr>
+                <tr>
+                    <td style="padding: 0.75rem 0; color: var(--text-muted);">Last Started</td>
+                    <td style="padding: 0.75rem 0;">{{ vps.last_started|relative_time if vps.last_started else 'Never' }}</td>
+                </tr>
+            </table>
+        </div>
+        
+        <!-- Expiration Information -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="fas fa-clock"></i>
+                    Expiration Information
+                </h3>
+            </div>
+            {% if vps.auto_suspend_enabled and vps.expires_at %}
+            {% set expires_dt = vps.expires_at|parse_datetime %}
+            {% if expires_dt %}
+            {% set current_time = now() %}
+            {% set time_diff = (expires_dt - current_time).total_seconds() %}
+            {% set days_left = (time_diff / 86400)|int %}
+            {% set hours_left = (time_diff / 3600)|int %}
+            {% set is_expired = days_left < 0 %}
+            
+            <div style="padding: 1rem; background: linear-gradient(135deg, {% if is_expired %}rgba(239, 68, 68, 0.1){% elif days_left <= 3 %}rgba(245, 158, 11, 0.1){% else %}rgba(59, 130, 246, 0.1){% endif %}, transparent); border-radius: var(--border-radius-sm); border-left: 4px solid {% if is_expired %}var(--accent-danger){% elif days_left <= 3 %}var(--accent-warning){% else %}var(--accent-info){% endif %}; margin-bottom: 1rem;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem;">
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <div style="width: 48px; height: 48px; border-radius: 12px; background-color: {% if is_expired %}rgba(239, 68, 68, 0.2){% elif days_left <= 3 %}rgba(245, 158, 11, 0.2){% else %}rgba(59, 130, 246, 0.2){% endif %}; display: flex; align-items: center; justify-content: center;">
+                            <i class="fas fa-{% if is_expired %}exclamation-triangle{% else %}clock{% endif %}" style="font-size: 1.5rem; color: {% if is_expired %}var(--accent-danger){% elif days_left <= 3 %}var(--accent-warning){% else %}var(--accent-info){% endif %};"></i>
+                        </div>
+                        <div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Status</div>
+                            <div style="font-size: 1.25rem; font-weight: 700; color: {% if is_expired %}var(--accent-danger){% elif days_left <= 3 %}var(--accent-warning){% else %}var(--accent-info){% endif %};">
+                                {% if is_expired %}
+                                    EXPIRED
+                                {% elif days_left == 0 %}
+                                    {{ hours_left }} Hours Left
+                                {% elif days_left <= 3 %}
+                                    {{ days_left }} Days Left
+                                {% else %}
+                                    {{ days_left }} Days Remaining
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% if is_expired %}
+                        <span class="badge badge-danger" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                            <i class="fas fa-exclamation-triangle"></i> Expired
+                        </span>
+                    {% elif days_left <= 1 %}
+                        <span class="badge badge-danger" style="font-size: 0.875rem; padding: 0.5rem 1rem; animation: pulse-danger 2s ease-in-out infinite;">
+                            <i class="fas fa-exclamation-triangle"></i> Critical
+                        </span>
+                    {% elif days_left <= 3 %}
+                        <span class="badge badge-warning" style="font-size: 0.875rem; padding: 0.5rem 1rem; animation: pulse-warning 2s ease-in-out infinite;">
+                            <i class="fas fa-clock"></i> Expiring Soon
+                        </span>
+                    {% elif days_left <= 7 %}
+                        <span class="badge badge-info" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                            <i class="fas fa-clock"></i> {{ days_left }}d left
+                        </span>
+                    {% else %}
+                        <span class="badge badge-success" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                            <i class="fas fa-check"></i> Active
+                        </span>
+                    {% endif %}
+                </div>
+                
+                <table style="width: 100%;">
+                    <tr>
+                        <td style="padding: 0.5rem 0; color: var(--text-muted); width: 40%;">Expiration Date</td>
+                        <td style="padding: 0.5rem 0; font-weight: 600;">{{ expires_dt.strftime('%Y-%m-%d %H:%M') }}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 0.5rem 0; color: var(--text-muted);">Time Remaining</td>
+                        <td style="padding: 0.5rem 0; font-weight: 600;">
+                            {% if is_expired %}
+                                <span style="color: var(--accent-danger);">Expired {{ (days_left * -1) }} days ago</span>
+                            {% elif days_left == 0 %}
+                                <span style="color: var(--accent-danger);">{{ hours_left }} hours</span>
+                            {% else %}
+                                {{ days_left }} days, {{ (hours_left % 24) }} hours
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 0.5rem 0; color: var(--text-muted);">Expiration Period</td>
+                        <td style="padding: 0.5rem 0; font-weight: 600;">{{ vps.expiration_days }} days</td>
+                    </tr>
+                    {% if vps.last_renewed_at %}
+                    <tr>
+                        <td style="padding: 0.5rem 0; color: var(--text-muted);">Last Renewed</td>
+                        <td style="padding: 0.5rem 0; font-weight: 600;">{{ vps.last_renewed_at|parse_datetime|relative_time if vps.last_renewed_at else 'Never' }}</td>
+                    </tr>
+                    {% endif %}
+                    {% if vps.renewal_count %}
+                    <tr>
+                        <td style="padding: 0.5rem 0; color: var(--text-muted);">Renewal Count</td>
+                        <td style="padding: 0.5rem 0; font-weight: 600;">{{ vps.renewal_count }} time{{ 's' if vps.renewal_count != 1 else '' }}</td>
+                    </tr>
+                    {% endif %}
+                </table>
+                
+                {% if is_expired or days_left <= 7 %}
+                <div style="margin-top: 1rem; padding: 1rem; background-color: var(--bg-tertiary); border-radius: var(--border-radius-sm);">
+                    <div style="display: flex; align-items: start; gap: 0.75rem;">
+                        <i class="fas fa-info-circle" style="color: {% if is_expired %}var(--accent-danger){% else %}var(--accent-warning){% endif %}; margin-top: 0.25rem;"></i>
+                        <div style="flex: 1;">
+                            <strong style="display: block; margin-bottom: 0.5rem;">
+                                {% if is_expired %}
+                                    VPS Has Expired
+                                {% else %}
+                                    VPS Expiring Soon
+                                {% endif %}
+                            </strong>
+                            <p style="margin: 0; font-size: 0.875rem; color: var(--text-muted);">
+                                {% if is_expired %}
+                                    This VPS has expired and {% if vps.suspended %}has been suspended{% else %}will be suspended soon{% endif %}. Please contact an administrator to renew your VPS.
+                                {% else %}
+                                    Your VPS will expire in {{ days_left }} day{{ 's' if days_left != 1 else '' }}. Contact an administrator to extend the expiration date.
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+            {% else %}
+            <div style="padding: 2rem; text-align: center;">
+                <div style="width: 64px; height: 64px; margin: 0 auto 1rem; border-radius: 50%; background-color: rgba(107, 114, 128, 0.2); display: flex; align-items: center; justify-content: center;">
+                    <i class="fas fa-infinity" style="font-size: 2rem; color: var(--text-muted);"></i>
+                </div>
+                <h4 style="margin-bottom: 0.5rem;">No Expiration Set</h4>
+                <p style="color: var(--text-muted); margin: 0;">This VPS does not have an expiration date configured.</p>
+            </div>
+            {% endif %}
+        </div>
+        
+        <!-- Resource Usage -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="fas fa-chart-line"></i>
+                    Resource Usage
+                </h3>
+            </div>
+            {% if stats.status == 'running' %}
+            <div style="margin-bottom: 1.5rem;">
+                <div style="margin-bottom: 1rem;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                        <span>CPU Usage</span>
+                        <span class="vps-cpu" data-id="{{ vps.id }}">{{ (stats.cpu|default(0))|round(1) }}%</span>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar {% if (stats.cpu|default(0)) > 80 %}danger{% elif (stats.cpu|default(0)) > 60 %}warning{% else %}success{% endif %}"
+                             style="width: {{ stats.cpu|default(0) }}%;"></div>
+                    </div>
+                </div>
+                <div style="margin-bottom: 1rem;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                        <span>RAM Usage</span>
+                        <span class="vps-ram" data-id="{{ vps.id }}">{{ (stats.ram.pct|default(0))|round(1) }}% ({{ (stats.ram.used|default(0))|round }}MB / {{ stats.ram.total|default(0) }}MB)</span>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar {% if (stats.ram.pct|default(0)) > 80 %}danger{% elif (stats.ram.pct|default(0)) > 60 %}warning{% else %}success{% endif %}"
+                             style="width: {{ stats.ram.pct|default(0) }}%;"></div>
+                    </div>
+                </div>
+                <div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                        <span>Disk Usage</span>
+                        <span>{{ stats.disk.use_percent|default('N/A') if (stats.disk.use_percent|default('Unknown')) != 'Unknown' else 'N/A' }}</span>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar {% if (stats.disk.use_percent|default('0%')|replace('%','')|int) > 80 %}danger{% elif (stats.disk.use_percent|default('0%')|replace('%','')|int) > 60 %}warning{% else %}success{% endif %}"
+                             style="width: {{ stats.disk.use_percent|default('0%')|replace('%','') }}%;"></div>
+                    </div>
+                </div>
+            </div>
+            {% if stats.processes %}
+            <div>
+                <div style="display: flex; align-items: center; gap: 1rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">
+                    <div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">Processes</div>
+                        <div style="font-weight: 600;">{{ stats.processes }}</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">Uptime</div>
+                        <div style="font-weight: 600;">{{ stats.uptime }}</div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+            {% else %}
+            <div class="empty-state" style="padding: 2rem;">
+                <i class="fas fa-play-circle"></i>
+                <p>Start the VPS to see resource usage</p>
+                <button class="btn btn-primary" onclick="controlVPS('{{ vps.id }}', 'start')">
+                    <i class="fas fa-play"></i> Start VPS
+                </button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <!-- Quick Actions -->
+    <div class="card" style="margin-top: 1.5rem;">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas fa-bolt"></i>
+                Quick Actions
+            </h3>
+        </div>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            {% if stats.status == 'running' and not vps.suspended %}
+            <button class="btn btn-outline" onclick="generateSSH()">
+                <i class="fas fa-terminal"></i>
+                <span>Generate SSH Session</span>
+            </button>
+            <button class="btn btn-outline" onclick="setupTailscale()" style="border-color:rgba(99,102,241,0.5);color:#a78bfa;">
+                <i class="fas fa-network-wired"></i>
+                <span>Private IP</span>
+            </button>
+            {% endif %}
+           
+            <button class="btn btn-outline" onclick="showReinstallModal()">
+                <i class="fas fa-redo-alt"></i>
+                <span>Reinstall OS</span>
+            </button>
+           
+            <button class="btn btn-outline" onclick="showRenameModal()">
+                <i class="fas fa-pen"></i>
+                <span>Rename</span>
+            </button>
+           
+            {% if current_user.is_admin and not vps.whitelisted %}
+            <button class="btn btn-danger" onclick="suspendVPS()">
+                <i class="fas fa-ban"></i>
+                <span>Suspend VPS</span>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Password Change Box -->
+    {% if stats.status == 'running' and not vps.suspended %}
+    <div class="card" style="margin-top:1.5rem;border:1px solid rgba(59,130,246,0.25);">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas fa-key" style="color:var(--accent-primary);"></i>
+                Change VPS Password
+            </h3>
+        </div>
+        <div style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap;">
+            <div class="form-group" style="flex:1;min-width:200px;margin:0;">
+                <label class="form-label">New Root Password</label>
+                <div style="position:relative;">
+                    <input type="password" id="newVpsPassword" class="form-control"
+                           placeholder="Enter new password…"
+                           style="padding-right:2.5rem;">
+                    <button type="button" onclick="toggleVpsPassVis()"
+                            style="position:absolute;right:0.6rem;top:50%;transform:translateY(-50%);
+                                   background:none;border:none;color:var(--text-muted);cursor:pointer;">
+                        <i class="fas fa-eye" id="vpsPassEyeIcon"></i>
+                    </button>
+                </div>
+                <small style="color:var(--text-muted);">Minimum 6 characters. Applied to the <code>root</code> user.</small>
+            </div>
+            <div class="form-group" style="flex:1;min-width:200px;margin:0;">
+                <label class="form-label">Confirm Password</label>
+                <input type="password" id="confirmVpsPassword" class="form-control"
+                       placeholder="Confirm new password…">
+            </div>
+            <div style="padding-bottom:0.25rem;">
+                <button class="btn btn-primary" onclick="changeVpsPassword()" id="changePassBtn">
+                    <i class="fas fa-save"></i> Change Password
+                </button>
+            </div>
+        </div>
+        <div id="passChangeResult" style="display:none;margin-top:0.75rem;"></div>
+    </div>
+    {% endif %}
+
+<!-- Performance Tab -->
+<div id="tab-performance" class="tab-content" style="display: none;">
+    <div class="card" style="margin-top: 1.5rem;">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas fa-chart-line"></i>
+                Live Performance Metrics
+            </h3>
+        </div>
+       
+        <div style="height: 300px; margin-bottom: 2rem;">
+            <canvas id="cpuChart"></canvas>
+        </div>
+       
+        <div style="height: 300px; margin-bottom: 2rem;">
+            <canvas id="ramChart"></canvas>
+        </div>
+       
+        <div style="height: 300px;">
+            <canvas id="networkChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Port Forwarding Tab -->
+<div id="tab-ports" class="tab-content" style="display: none;">
+    <div class="card" style="margin-top: 1.5rem;">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas fa-plug"></i>
+                Port Forwarding
+            </h3>
+            <button class="btn btn-primary btn-sm" onclick="showAddPortModal()">
+                <i class="fas fa-plus"></i> Add Port
+            </button>
+        </div>
+        {% if forwards %}
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>VPS Port</th>
+                        <th>Host Port</th>
+                        <th>Protocol</th>
+                        <th>Description</th>
+                        <th>Created</th>
+                        <th>Hits</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for forward in forwards %}
+                    <tr>
+                        <td>{{ forward.vps_port }}</td>
+                        <td>
+                            <span class="badge badge-info" style="font-family: monospace;">
+                                {{ YOUR_SERVER_IP }}:{{ forward.host_port }}
+                            </span>
+                        </td>
+                        <td>{{ forward.protocol }}</td>
+                        <td>{{ forward.description or '-' }}</td>
+                        <td>{{ forward.created_at|relative_time }}</td>
+                        <td>{{ forward.hits }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger" onclick="removePort('{{ forward.id }}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-plug"></i>
+            <h3>No Port Forwards</h3>
+            <p>You haven't set up any port forwarding rules yet.</p>
+            <button class="btn btn-primary" onclick="showAddPortModal()">
+                <i class="fas fa-plus"></i> Add Port Forward
+            </button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Settings Tab -->
+<div id="tab-settings" class="tab-content" style="display: none;">
+    <div class="grid grid-2" style="margin-top: 1.5rem;">
+        <!-- Edit Notes -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="fas fa-sticky-note"></i>
+                    Notes
+                </h3>
+            </div>
+            <form onsubmit="saveNotes(event)">
+                <div class="form-group">
+                    <textarea class="form-control" id="vpsNotes" rows="5">{{ vps.notes or '' }}</textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Save Notes</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- SSH Session Modal — with progress bar -->
+<div class="modal" id="sshModal">
+    <div class="modal-content" style="max-width:500px;">
+
+        <!-- Header -->
+        <div class="modal-header" style="background:linear-gradient(135deg,#0f172a,#1e1b4b);border-bottom:1px solid rgba(99,102,241,0.25);border-radius:var(--border-radius-lg) var(--border-radius-lg) 0 0;">
+            <h3 style="display:flex;align-items:center;gap:0.6rem;color:#e2e8f0;">
+                <i class="fas fa-terminal" style="color:#818cf8;"></i>
+                <span id="sshModalTitle">Generating SSH Session</span>
+            </h3>
+            <button class="modal-close" onclick="hideModal('sshModal')" style="color:#94a3b8;">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <div class="modal-body" style="padding:1.5rem;">
+
+            <!-- ── PROGRESS VIEW (shown while generating) ── -->
+            <div id="sshProgressView">
+                <!-- Steps -->
+                <div id="sshSteps" style="display:flex;flex-direction:column;gap:0.45rem;margin-bottom:1.25rem;"></div>
+
+                <!-- Bar -->
+                <div style="background:rgba(255,255,255,0.06);border-radius:999px;height:7px;overflow:hidden;margin-bottom:0.5rem;">
+                    <div id="sshBar"
+                         style="height:100%;width:0%;border-radius:999px;
+                                background:linear-gradient(90deg,#6366f1,#818cf8,#a5b4fc);
+                                transition:width 0.5s ease;
+                                box-shadow:0 0 10px rgba(99,102,241,0.5);"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:0.73rem;color:var(--text-muted);margin-bottom:1rem;">
+                    <span id="sshStatusTxt">Initialising…</span>
+                    <span id="sshPct">0%</span>
+                </div>
+            </div>
+
+            <!-- ── RESULT VIEW (shown after success) ── -->
+            <div id="sshResultView" style="display:none;">
+                <div class="alert alert-success" style="margin-bottom:1.25rem;">
+                    <i class="fas fa-check-circle"></i>
+                    <span>SSH session ready! Use any method below to connect.</span>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" style="display:flex;align-items:center;gap:0.5rem;">
+                        <i class="fas fa-terminal" style="color:var(--accent-primary);"></i>
+                        <strong>SSH Command</strong>
+                    </label>
+                    <div style="display:flex;gap:0.5rem;">
+                        <input type="text" class="form-control" id="sshCommand" readonly
+                               style="font-family:monospace;background:var(--bg-tertiary);">
+                        <button class="btn btn-primary" onclick="copyToClipboard('sshCommand')">
+                            <i class="fas fa-copy"></i> Copy
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top:1rem;">
+                    <label class="form-label" style="display:flex;align-items:center;gap:0.5rem;">
+                        <i class="fas fa-globe" style="color:var(--accent-success);"></i>
+                        <strong>Web Console URL</strong>
+                    </label>
+                    <div style="display:flex;gap:0.5rem;">
+                        <input type="text" class="form-control" id="webUrl" readonly
+                               style="font-family:monospace;background:var(--bg-tertiary);">
+                        <button class="btn btn-success" onclick="copyToClipboard('webUrl')">
+                            <i class="fas fa-copy"></i> Copy
+                        </button>
+                    </div>
+                </div>
+
+                <div style="margin-top:1.25rem;display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
+                    <button class="btn btn-outline" onclick="window.open(document.getElementById('webUrl').value,'_blank')">
+                        <i class="fas fa-external-link-alt"></i> Open Web Console
+                    </button>
+                    <button class="btn btn-primary" onclick="copyBoth()">
+                        <i class="fas fa-copy"></i> Copy Both
+                    </button>
+                </div>
+
+                <div style="margin-top:1.25rem;padding:0.85rem 1rem;background:var(--bg-tertiary);border-radius:var(--border-radius-md);">
+                    <div style="display:flex;align-items:center;gap:0.5rem;color:var(--text-muted);font-size:0.82rem;">
+                        <i class="fas fa-clock"></i>
+                        Session expires in 30 minutes for security reasons.
+                    </div>
+                </div>
+            </div>
+
+            <!-- ── ERROR VIEW ── -->
+            <div id="sshErrorView" style="display:none;">
+                <div class="alert alert-danger">
+                    <i class="fas fa-times-circle"></i>
+                    <span id="sshErrorMsg">Failed to generate SSH session.</span>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="modal-footer" id="sshModalFooter" style="border-top:1px solid var(--border-color);">
+            <button class="btn btn-outline" onclick="hideModal('sshModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Tailscale / Private IP Modal -->
+<div class="modal" id="tailscaleModal">
+    <div class="modal-content" style="max-width:520px;">
+        <div class="modal-header" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-radius:var(--border-radius-lg) var(--border-radius-lg) 0 0;">
+            <h3 style="display:flex;align-items:center;gap:0.5rem;">
+                <i class="fas fa-network-wired"></i> Private IP — Tailscale
+            </h3>
+            <button class="modal-close" onclick="hideModal('tailscaleModal')" style="color:#fff;">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="modal-body" style="padding:1.5rem;">
+
+            <!-- Status / progress -->
+            <div id="tsStatus" style="margin-bottom:1rem;">
+                <div style="display:flex;align-items:center;gap:0.75rem;padding:0.85rem 1rem;
+                     background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.2);
+                     border-radius:10px;font-size:0.85rem;color:#a78bfa;">
+                    <i class="fas fa-info-circle"></i>
+                    <span>This will run <code>apt update</code>, install Tailscale, and bring it up inside your VPS.
+                    The Tailscale IP will be shown once ready.</span>
+                </div>
+            </div>
+
+            <!-- Step log -->
+            <div id="tsLog" style="display:none;background:rgba(0,0,0,0.35);border:1px solid rgba(99,102,241,0.2);
+                 border-radius:10px;padding:0.85rem 1rem;font-family:monospace;font-size:0.78rem;
+                 color:#c4b5fd;max-height:180px;overflow-y:auto;margin-bottom:1rem;white-space:pre-wrap;"></div>
+
+            <!-- Result box -->
+            <div id="tsResult" style="display:none;"></div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid var(--border-color);padding:1rem 1.5rem;
+             display:flex;gap:0.75rem;justify-content:flex-end;">
+            <button class="btn btn-outline" onclick="hideModal('tailscaleModal')">Close</button>
+            <button class="btn btn-primary" id="tsRunBtn"
+                    style="background:linear-gradient(135deg,#4f46e5,#7c3aed);border:none;"
+                    onclick="runTailscale()">
+                <i class="fas fa-play"></i> Install &amp; Connect
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Add Port Modal -->
+<div class="modal" id="addPortModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Add Port Forward</h3>
+            <button class="modal-close" onclick="hideModal('addPortModal')">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="modal-body">
+            <form id="addPortForm">
+                <div class="form-group">
+                    <label class="form-label">VPS Port</label>
+                    <input type="number" class="form-control" id="vpsPort" min="1" max="65535" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Protocol</label>
+                    <select class="form-control" id="portProtocol">
+                        <option value="tcp,udp">TCP + UDP</option>
+                        <option value="tcp">TCP Only</option>
+                        <option value="udp">UDP Only</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Description (optional)</label>
+                    <input type="text" class="form-control" id="portDescription" placeholder="e.g., Web Server">
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="hideModal('addPortModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="addPort()">Add Port</button>
+        </div>
+    </div>
+</div>
+
+<!-- Reinstall Modal -->
+<div class="modal" id="reinstallModal">
+    <div class="modal-content" style="max-width:520px;">
+        <div class="modal-header" style="border-bottom:1px solid rgba(239,68,68,0.2);background:linear-gradient(135deg,rgba(239,68,68,0.08),rgba(220,38,38,0.04));">
+            <h3 style="display:flex;align-items:center;gap:0.6rem;">
+                <i class="fas fa-compact-disc" style="color:#ef4444;"></i>
+                Reinstall Operating System
+            </h3>
+            <button class="modal-close" onclick="hideModal('reinstallModal')">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="modal-body" id="reinstallModalBody">
+            <div class="alert alert-warning" style="margin-bottom:1.25rem;">
+                <i class="fas fa-exclamation-triangle"></i>
+                <span><strong>Warning:</strong> This will erase ALL data on the VPS. This action cannot be undone.</span>
+            </div>
+            <form id="reinstallForm">
+                <div class="form-group">
+                    <label class="form-label">Select Operating System</label>
+                    <select class="form-control" id="osVersion">
+                        {% for os in os_options %}
+                        <option value="{{ os.value }}" {% if os.value == vps.os_version %}selected{% endif %}>
+                            {{ os.label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </form>
+
+            <!-- Progress Section (hidden until reinstall starts) -->
+            <div id="reinstallProgress" style="display:none;margin-top:1.25rem;">
+                <!-- Step indicators -->
+                <div id="reinstallSteps" style="display:flex;flex-direction:column;gap:0.5rem;margin-bottom:1.25rem;"></div>
+
+                <!-- Progress bar -->
+                <div style="background:rgba(255,255,255,0.06);border-radius:999px;height:8px;overflow:hidden;margin-bottom:0.6rem;">
+                    <div id="reinstallBar"
+                         style="height:100%;width:0%;border-radius:999px;
+                                background:linear-gradient(90deg,#ef4444,#f97316,#eab308);
+                                transition:width 0.6s ease;
+                                box-shadow:0 0 10px rgba(239,68,68,0.5);"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--text-muted);">
+                    <span id="reinstallStatusText">Preparing…</span>
+                    <span id="reinstallPct">0%</span>
+                </div>
+
+                <!-- Log output -->
+                <div id="reinstallLog"
+                     style="margin-top:1rem;background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.07);
+                            border-radius:10px;padding:0.75rem 1rem;font-family:monospace;font-size:0.72rem;
+                            color:#94a3b8;max-height:140px;overflow-y:auto;white-space:pre-wrap;display:none;">
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer" id="reinstallFooter">
+            <button class="btn btn-outline" onclick="hideModal('reinstallModal')">Cancel</button>
+            <button class="btn btn-danger" id="reinstallBtn" onclick="reinstallVPS()">
+                <i class="fas fa-redo-alt"></i> Reinstall
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Modal -->
+<div class="modal" id="renameModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Rename VPS</h3>
+            <button class="modal-close" onclick="hideModal('renameModal')">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="modal-body">
+            <form id="renameForm">
+                <div class="form-group">
+                    <label class="form-label">New Hostname</label>
+                    <input type="text" class="form-control" id="newHostname" value="{{ vps.hostname or vps.container_name }}" required>
+                    <small style="color: var(--text-muted);">Only letters, numbers, and hyphens</small>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="hideModal('renameModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="renameVPS()">Rename</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Notification Container -->
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- Loading Overlay -->
+<div id="loadingOverlay" class="loading-overlay" style="display: none;">
+    <div class="loading-spinner"></div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Tab switching
+    function showTab(tabName) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+       
+        document.querySelector(`.tab[onclick="showTab('${tabName}')"]`).classList.add('active');
+        document.getElementById(`tab-${tabName}`).style.display = 'block';
+    }
+
+    // VPS Control
+    async function controlVPS(vpsId, action) {
+        if (!confirm(`Are you sure you want to ${action} this VPS?`)) {
+            return;
+        }
+       
+        showLoading();
+       
+        try {
+            const response = await fetch(`/vps/${vpsId}/control/${action}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+           
+            const result = await response.json();
+           
+            if (result.success) {
+                showToast(`VPS ${action}ed successfully`, 'success');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error || `Failed to ${action} VPS`, 'danger');
+            }
+        } catch (error) {
+            console.error('Control error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Modal functions
+    function showModal(modalId) {
+        document.getElementById(modalId).classList.add('show');
+    }
+
+    function hideModal(modalId) {
+        document.getElementById(modalId).classList.remove('show');
+    }
+
+    function showAddPortModal() {
+        showModal('addPortModal');
+    }
+
+    function showReinstallModal() {
+        showModal('reinstallModal');
+    }
+
+    function showRenameModal() {
+        showModal('renameModal');
+    }
+
+    // Copy to clipboard function
+    function copyToClipboard(elementId) {
+        const element = document.getElementById(elementId);
+        element.select();
+        element.setSelectionRange(0, 99999);
+        
+        try {
+            document.execCommand('copy');
+            showToast('Copied to clipboard!', 'success');
+        } catch (err) {
+            showToast('Failed to copy', 'danger');
+        }
+    }
+
+    // Copy both SSH command and Web URL
+    function copyBoth() {
+        const sshCommand = document.getElementById('sshCommand').value;
+        const webUrl = document.getElementById('webUrl').value;
+        const textToCopy = `SSH Command: ${sshCommand}\nWeb URL: ${webUrl}`;
+        
+        const textarea = document.createElement('textarea');
+        textarea.value = textToCopy;
+        document.body.appendChild(textarea);
+        textarea.select();
+        
+        try {
+            document.execCommand('copy');
+            showToast('Both commands copied to clipboard!', 'success');
+        } catch (err) {
+            showToast('Failed to copy', 'danger');
+        }
+        
+        document.body.removeChild(textarea);
+    }
+
+    // Generate SSH Session — with live progress bar
+    async function generateSSH() {
+        // Reset modal state
+        const title      = document.getElementById('sshModalTitle');
+        const progressV  = document.getElementById('sshProgressView');
+        const resultV    = document.getElementById('sshResultView');
+        const errorV     = document.getElementById('sshErrorView');
+        const bar        = document.getElementById('sshBar');
+        const pct        = document.getElementById('sshPct');
+        const statusTxt  = document.getElementById('sshStatusTxt');
+        const stepsEl    = document.getElementById('sshSteps');
+        const footer     = document.getElementById('sshModalFooter');
+
+        title.textContent = 'Generating SSH Session';
+        progressV.style.display = 'block';
+        resultV.style.display   = 'none';
+        errorV.style.display    = 'none';
+        footer.innerHTML = `<span style="font-size:0.78rem;color:var(--text-muted);">
+            <i class="fas fa-lock" style="margin-right:0.3rem;"></i>Securing connection…</span>`;
+
+        const STEPS = [
+            { id:'auth',    icon:'fa-shield-alt',   label:'Authenticating',       desc:'Verifying VPS ownership'         },
+            { id:'keygen',  icon:'fa-key',           label:'Generating keys',      desc:'Creating RSA keypair'            },
+            { id:'tunnel',  icon:'fa-network-wired', label:'Opening tunnel',       desc:'Establishing secure channel'     },
+            { id:'session', icon:'fa-terminal',      label:'Creating session',     desc:'Registering SSH session token'   },
+            { id:'ready',   icon:'fa-check-circle',  label:'Ready',                desc:'Session active and secured'      },
+        ];
+        const PCTS = [15, 35, 60, 85, 100];
+
+        // Build step rows
+        stepsEl.innerHTML = STEPS.map((s, i) => `
+            <div id="sshstep_${s.id}" style="display:flex;align-items:center;gap:0.7rem;
+                 padding:0.5rem 0.7rem;border-radius:9px;
+                 background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);
+                 transition:all 0.3s ease;">
+                <div id="sshstep_icon_${s.id}" style="width:28px;height:28px;border-radius:7px;
+                     display:flex;align-items:center;justify-content:center;font-size:0.75rem;
+                     background:rgba(255,255,255,0.04);color:var(--text-muted);flex-shrink:0;
+                     transition:all 0.3s ease;">
+                    <i class="fas ${s.icon}"></i>
+                </div>
+                <div style="flex:1;min-width:0;">
+                    <div style="font-size:0.8rem;font-weight:600;color:var(--text-secondary);">${s.label}</div>
+                    <div style="font-size:0.68rem;color:var(--text-muted);">${s.desc}</div>
+                </div>
+                <div id="sshstep_badge_${s.id}" style="font-size:0.62rem;font-weight:700;padding:2px 7px;
+                     border-radius:20px;background:rgba(255,255,255,0.04);color:var(--text-muted);
+                     white-space:nowrap;transition:all 0.3s ease;">Waiting</div>
+            </div>`).join('');
+
+        function setStep(id, state) {
+            const row   = document.getElementById(`sshstep_${id}`);
+            const icon  = document.getElementById(`sshstep_icon_${id}`);
+            const badge = document.getElementById(`sshstep_badge_${id}`);
+            if (!row) return;
+            const cfg = {
+                active:  { bg:'rgba(99,102,241,0.12)',  border:'rgba(99,102,241,0.3)',  iconBg:'rgba(99,102,241,0.2)',  iconColor:'#818cf8', badgeBg:'rgba(99,102,241,0.15)', badgeColor:'#818cf8', txt:'Running…', spin:true  },
+                done:    { bg:'rgba(16,185,129,0.08)',  border:'rgba(16,185,129,0.2)',  iconBg:'rgba(16,185,129,0.15)', iconColor:'#34d399', badgeBg:'rgba(16,185,129,0.12)', badgeColor:'#34d399', txt:'Done',     spin:false },
+                error:   { bg:'rgba(239,68,68,0.08)',   border:'rgba(239,68,68,0.25)',  iconBg:'rgba(239,68,68,0.15)',  iconColor:'#f87171', badgeBg:'rgba(239,68,68,0.12)',  badgeColor:'#f87171', txt:'Failed',   spin:false },
+                waiting: { bg:'rgba(255,255,255,0.02)', border:'rgba(255,255,255,0.05)',iconBg:'rgba(255,255,255,0.04)',iconColor:'var(--text-muted)', badgeBg:'rgba(255,255,255,0.04)', badgeColor:'var(--text-muted)', txt:'Waiting', spin:false },
+            };
+            const c = cfg[state] || cfg.waiting;
+            row.style.background   = c.bg;
+            row.style.borderColor  = c.border;
+            icon.style.background  = c.iconBg;
+            icon.style.color       = c.iconColor;
+            badge.style.background = c.badgeBg;
+            badge.style.color      = c.badgeColor;
+            badge.textContent      = c.txt;
+            const stepIcon = STEPS.find(s => s.id === id)?.icon || 'fa-circle';
+            icon.innerHTML = c.spin
+                ? `<i class="fas fa-circle-notch" style="animation:spin 0.8s linear infinite;"></i>`
+                : `<i class="fas ${stepIcon}"></i>`;
+        }
+
+        function setProgress(p, msg) {
+            bar.style.width   = p + '%';
+            pct.textContent   = p + '%';
+            if (msg) statusTxt.textContent = msg;
+        }
+
+        // Show modal immediately with progress view
+        showModal('sshModal');
+
+        // Animate steps while API call is in-flight
+        const timings = [0, 400, 900, 1500, 2200];
+        const timers  = [];
+        STEPS.forEach((s, i) => {
+            timers.push(setTimeout(() => {
+                if (i > 0) setStep(STEPS[i-1].id, 'done');
+                setStep(s.id, 'active');
+                setProgress(PCTS[i], s.label + '…');
+            }, timings[i]));
+        });
+
+        try {
+            const response = await fetch('/vps/{{ vps.id }}/ssh', { method: 'POST' });
+            const result   = await response.json();
+
+            // Clear animation timers
+            timers.forEach(t => clearTimeout(t));
+
+            if (result.success) {
+                // All steps done
+                STEPS.forEach(s => setStep(s.id, 'done'));
+                setProgress(100, 'Session ready!');
+                bar.style.background = 'linear-gradient(90deg,#10b981,#34d399)';
+                bar.style.boxShadow  = '0 0 12px rgba(16,185,129,0.5)';
+
+                // Brief pause then show result
+                await new Promise(r => setTimeout(r, 600));
+
+                title.textContent           = 'SSH Session Created';
+                progressV.style.display     = 'none';
+                resultV.style.display       = 'block';
+                document.getElementById('sshCommand').value = result.ssh_url  || '';
+                document.getElementById('webUrl').value     = result.web_url  || '';
+                footer.innerHTML = `<button class="btn btn-outline" onclick="hideModal('sshModal')">Close</button>`;
+                showToast('SSH session created successfully!', 'success');
+
+            } else {
+                timers.forEach(t => clearTimeout(t));
+                const activeStep = STEPS.find(s => {
+                    const b = document.getElementById(`sshstep_badge_${s.id}`);
+                    return b && b.textContent === 'Running…';
+                });
+                if (activeStep) setStep(activeStep.id, 'error');
+
+                setProgress(bar.style.width.replace('%','') || 0, 'Failed');
+                bar.style.background = 'linear-gradient(90deg,#ef4444,#dc2626)';
+                bar.style.boxShadow  = '0 0 10px rgba(239,68,68,0.4)';
+
+                await new Promise(r => setTimeout(r, 400));
+                progressV.style.display = 'none';
+                errorV.style.display    = 'block';
+                document.getElementById('sshErrorMsg').textContent = result.error || 'Failed to generate SSH session.';
+                footer.innerHTML = `
+                    <button class="btn btn-outline" onclick="hideModal('sshModal')">Close</button>
+                    <button class="btn btn-primary" onclick="hideModal('sshModal');generateSSH()">
+                        <i class="fas fa-redo"></i> Retry
+                    </button>`;
+                showToast(result.error || 'SSH generation failed', 'danger');
+            }
+
+        } catch (error) {
+            timers.forEach(t => clearTimeout(t));
+            const activeStep = STEPS.find(s => {
+                const b = document.getElementById(`sshstep_badge_${s.id}`);
+                return b && b.textContent === 'Running…';
+            });
+            if (activeStep) setStep(activeStep.id, 'error');
+
+            setProgress(bar.style.width.replace('%','') || 0, 'Network error');
+            bar.style.background = 'linear-gradient(90deg,#ef4444,#dc2626)';
+
+            await new Promise(r => setTimeout(r, 400));
+            progressV.style.display = 'none';
+            errorV.style.display    = 'block';
+            document.getElementById('sshErrorMsg').textContent = 'Network error: ' + error.message;
+            footer.innerHTML = `
+                <button class="btn btn-outline" onclick="hideModal('sshModal')">Close</button>
+                <button class="btn btn-primary" onclick="hideModal('sshModal');generateSSH()">
+                    <i class="fas fa-redo"></i> Retry
+                </button>`;
+            showToast('Network error: ' + error.message, 'danger');
+        }
+    }
+
+    // ── Change VPS Password ────────────────────────────────────────────────
+    function toggleVpsPassVis() {
+        const inp  = document.getElementById('newVpsPassword');
+        const icon = document.getElementById('vpsPassEyeIcon');
+        if (inp.type === 'password') { inp.type = 'text';     icon.className = 'fas fa-eye-slash'; }
+        else                         { inp.type = 'password'; icon.className = 'fas fa-eye'; }
+    }
+
+    async function changeVpsPassword() {
+        const pw1 = document.getElementById('newVpsPassword').value.trim();
+        const pw2 = document.getElementById('confirmVpsPassword').value.trim();
+        const res = document.getElementById('passChangeResult');
+
+        if (!pw1) { showToast('Please enter a new password', 'warning'); return; }
+        if (pw1.length < 6) { showToast('Password must be at least 6 characters', 'warning'); return; }
+        if (pw1 !== pw2)    { showToast('Passwords do not match', 'warning'); return; }
+
+        const btn = document.getElementById('changePassBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Changing…';
+        res.style.display = 'none';
+
+        try {
+            const r = await fetch('/vps/{{ vps.id }}/change-password', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({password: pw1})
+            });
+            const data = await r.json();
+
+            res.style.display = 'block';
+            if (data.success) {
+                res.innerHTML = `<div style="padding:0.75rem 1rem;background:rgba(16,185,129,0.1);
+                    border:1px solid rgba(16,185,129,0.3);border-radius:8px;
+                    color:#34d399;font-size:0.85rem;display:flex;align-items:center;gap:0.5rem;">
+                    <i class="fas fa-check-circle"></i> Password changed successfully!</div>`;
+                document.getElementById('newVpsPassword').value    = '';
+                document.getElementById('confirmVpsPassword').value = '';
+                showToast('VPS password changed!', 'success');
+            } else {
+                res.innerHTML = `<div style="padding:0.75rem 1rem;background:rgba(239,68,68,0.1);
+                    border:1px solid rgba(239,68,68,0.3);border-radius:8px;
+                    color:#f87171;font-size:0.85rem;display:flex;align-items:center;gap:0.5rem;">
+                    <i class="fas fa-times-circle"></i> ${data.error || 'Failed to change password'}</div>`;
+                showToast(data.error || 'Failed to change password', 'danger');
+            }
+        } catch (err) {
+            res.style.display = 'block';
+            res.innerHTML = `<div style="padding:0.75rem 1rem;background:rgba(239,68,68,0.1);
+                border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#f87171;font-size:0.85rem;">
+                <i class="fas fa-times-circle"></i> Network error: ${err.message}</div>`;
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-save"></i> Change Password';
+        }
+    }
+
+    // ── Tailscale / Private IP ─────────────────────────────────────────────
+    let _tsPollTimer = null;
+
+    function setupTailscale() {
+        if (_tsPollTimer) { clearInterval(_tsPollTimer); _tsPollTimer = null; }
+        document.getElementById('tsLog').style.display    = 'none';
+        document.getElementById('tsLog').textContent      = '';
+        document.getElementById('tsResult').style.display = 'none';
+        document.getElementById('tsResult').innerHTML     = '';
+        document.getElementById('tsRunBtn').disabled      = false;
+        document.getElementById('tsRunBtn').innerHTML     = '<i class="fas fa-play"></i> Install &amp; Connect';
+        document.getElementById('tsStatus').style.display = 'block';
+        showModal('tailscaleModal');
+    }
+
+    async function runTailscale() {
+        const btn    = document.getElementById('tsRunBtn');
+        const log    = document.getElementById('tsLog');
+        const result = document.getElementById('tsResult');
+        const status = document.getElementById('tsStatus');
+
+        if (_tsPollTimer) { clearInterval(_tsPollTimer); _tsPollTimer = null; }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Installing…';
+        status.style.display = 'none';
+        log.style.display    = 'block';
+        log.textContent      = 'Running apt-get update…\n';
+        result.style.display = 'none';
+        result.innerHTML     = '';
+
+        // Show operation progress overlay
+        opShow('tailscale', 'Setting up Private IP', [
+            {id:'update',  name:'Update Packages',   desc:'apt-get update + install curl', icon:'fa-sync-alt'},
+            {id:'install', name:'Install Tailscale', desc:'Downloading & installing',      icon:'fa-download'},
+            {id:'up',      name:'tailscale up',      desc:'Starting Tailscale daemon',     icon:'fa-play-circle'},
+            {id:'auth',    name:'Authenticate',      desc:'Waiting for your login',        icon:'fa-link'},
+            {id:'ip',      name:'Get Private IP',    desc:'Fetching Tailscale IPv4',       icon:'fa-network-wired'},
+        ]);
+        opStep('update', 'active', 'Updating packages…'); opProgress(10, 'Running apt-get update…');
+
+        try {
+            const r    = await fetch('/vps/{{ vps.id }}/tailscale', { method: 'POST' });
+            const data = await r.json();
+
+            if (data.log) { log.textContent = data.log; log.scrollTop = log.scrollHeight; }
+
+            if (!data.success) {
+                opStep('install', 'error'); opFail(data.error || 'Installation failed.');
+                await _sleep(2500); opHide();
+                result.style.display = 'block';
+                result.innerHTML = `<div style="padding:0.85rem 1rem;background:rgba(239,68,68,0.08);
+                    border:1px solid rgba(239,68,68,0.25);border-radius:10px;color:#f87171;font-size:0.85rem;">
+                    <i class="fas fa-times-circle"></i> ${data.error || 'Installation failed.'}</div>`;
+                btn.disabled = false; btn.innerHTML = '<i class="fas fa-redo"></i> Retry';
+                return;
+            }
+
+            opStep('update','done'); opStep('install','done'); opStep('up','done');
+            opProgress(60, 'Tailscale installed…');
+
+            if (data.tailscale_ip) {
+                // Already authenticated
+                opStep('auth','done'); opStep('ip','active','Getting IP…'); opProgress(90);
+                await _sleep(300); opStep('ip','done'); opSuccess('Connected! IP: ' + data.tailscale_ip);
+                await _sleep(1200); opHide();
+                result.style.display = 'block'; _showTsConnected(data.tailscale_ip);
+                return;
+            }
+
+            if (data.login_url) {
+                opStep('auth','active','Waiting for you to log in…'); opProgress(70,'Open the login link below…');
+                await _sleep(600); opHide(); // hide overlay, show modal with login URL
+                result.style.display = 'block'; _showTsLoginUrl(data.login_url); _startTsPolling();
+            } else {
+                opFail('No login URL found. Try again.'); await _sleep(2200); opHide();
+                result.style.display = 'block';
+                result.innerHTML = `<div style="padding:0.85rem 1rem;background:rgba(245,158,11,0.08);
+                    border:1px solid rgba(245,158,11,0.25);border-radius:10px;color:#fbbf24;font-size:0.85rem;">
+                    <i class="fas fa-exclamation-triangle"></i> Tailscale installed but no login URL found. Try again.</div>
+                    <details style="margin-top:0.75rem;">
+                      <summary style="cursor:pointer;font-size:0.78rem;color:#64748b;">Show raw output</summary>
+                      <pre style="margin-top:0.5rem;padding:0.75rem;background:rgba(0,0,0,0.4);border-radius:8px;
+                        font-size:0.72rem;color:#94a3b8;white-space:pre-wrap;word-break:break-all;max-height:200px;overflow-y:auto;">${data.log || 'No output captured'}</pre>
+                    </details>`;
+                btn.disabled = false; btn.innerHTML = '<i class="fas fa-redo"></i> Retry';
+            }
+
+        } catch (err) {
+            opFail('Network error: ' + err.message); await _sleep(2200); opHide();
+            result.style.display = 'block';
+            result.innerHTML = `<div style="padding:0.85rem 1rem;background:rgba(239,68,68,0.08);
+                border:1px solid rgba(239,68,68,0.25);border-radius:10px;color:#f87171;font-size:0.85rem;">
+                <i class="fas fa-times-circle"></i> Network error: ${err.message}</div>`;
+            btn.disabled = false; btn.innerHTML = '<i class="fas fa-redo"></i> Retry';
+        }
+    }
+
+    function _showTsLoginUrl(url) {
+        const result = document.getElementById('tsResult');
+        const btn    = document.getElementById('tsRunBtn');
+        result.innerHTML = `
+        <div style="padding:1rem;background:rgba(251,191,36,0.07);
+             border:1px solid rgba(251,191,36,0.35);border-radius:10px;">
+            <div style="font-weight:700;color:#fbbf24;margin-bottom:0.75rem;
+                 display:flex;align-items:center;gap:0.5rem;">
+                <i class="fas fa-link"></i> Login required — open this link in your browser
+            </div>
+            <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:0.75rem;">
+                <input type="text" class="form-control" value="${url}" readonly
+                       style="font-family:monospace;font-size:0.78rem;flex:1;min-width:0;">
+                <button class="btn btn-sm" style="background:#fbbf24;color:#000;font-weight:700;white-space:nowrap;"
+                        onclick="navigator.clipboard.writeText('${url}').then(()=>showToast('Login URL copied!','success'))">
+                    <i class="fas fa-copy"></i> Copy
+                </button>
+                <a href="${url}" target="_blank" rel="noopener"
+                   class="btn btn-sm" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font-weight:700;white-space:nowrap;">
+                    <i class="fas fa-external-link-alt"></i> Open
+                </a>
+            </div>
+            <div id="tsWaiting" style="display:flex;align-items:center;gap:0.6rem;
+                 font-size:0.8rem;color:rgba(251,191,36,0.7);">
+                <i class="fas fa-circle-notch fa-spin"></i>
+                Waiting for you to log in… your Tailscale IP will appear here automatically.
+            </div>
+        </div>`;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Waiting for login…';
+    }
+
+    function _showTsConnected(ip) {
+        if (_tsPollTimer) { clearInterval(_tsPollTimer); _tsPollTimer = null; }
+        const result = document.getElementById('tsResult');
+        const btn    = document.getElementById('tsRunBtn');
+        result.innerHTML = `
+        <div style="padding:1rem;background:rgba(16,185,129,0.07);
+             border:1px solid rgba(16,185,129,0.3);border-radius:10px;">
+            <div style="font-weight:700;color:#34d399;margin-bottom:0.75rem;
+                 display:flex;align-items:center;gap:0.5rem;">
+                <i class="fas fa-check-circle"></i> Connected! Tailscale Private IP
+            </div>
+            <div style="display:flex;gap:0.5rem;align-items:center;">
+                <input type="text" class="form-control" value="${ip}" readonly
+                       style="font-family:monospace;font-size:1.1rem;font-weight:700;
+                              color:#34d399;background:rgba(16,185,129,0.06);">
+                <button class="btn btn-sm" style="background:#10b981;color:#fff;font-weight:700;white-space:nowrap;"
+                        onclick="navigator.clipboard.writeText('${ip}').then(()=>showToast('IP copied!','success'))">
+                    <i class="fas fa-copy"></i> Copy
+                </button>
+            </div>
+            <div style="margin-top:0.6rem;font-size:0.78rem;color:rgba(52,211,153,0.6);">
+                <i class="fas fa-info-circle"></i>
+                Use this IP to connect to your VPS privately from any Tailscale device.
+            </div>
+        </div>`;
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-sync-alt"></i> Refresh IP';
+        showToast('Tailscale connected! Private IP ready.', 'success');
+    }
+
+    function _startTsPolling() {
+        let attempts = 0;
+        _tsPollTimer = setInterval(async () => {
+            attempts++;
+            if (attempts > 72) { // 6 minutes max
+                clearInterval(_tsPollTimer); _tsPollTimer = null;
+                const w = document.getElementById('tsWaiting');
+                if (w) w.innerHTML = '<i class="fas fa-times-circle" style="color:#f87171;"></i> Timed out. Please log in and click Retry.';
+                const btn = document.getElementById('tsRunBtn');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-redo"></i> Retry';
+                return;
+            }
+            try {
+                const r    = await fetch('/vps/{{ vps.id }}/tailscale/ip');
+                const data = await r.json();
+                if (data.success && data.connected && data.tailscale_ip) {
+                    _showTsConnected(data.tailscale_ip);
+                }
+            } catch (e) { /* ignore transient poll errors */ }
+        }, 5000);
+    }
+
+    // Toast notification system
+    function showToast(message, type = 'info') {
+        const toastContainer = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${type}`;
+        
+        let icon = 'info-circle';
+        if (type === 'success') icon = 'check-circle';
+        if (type === 'danger') icon = 'exclamation-circle';
+        if (type === 'warning') icon = 'exclamation-triangle';
+        
+        toast.innerHTML = `
+            <i class="fas fa-${icon}"></i>
+            <span>${message}</span>
+        `;
+        
+        toastContainer.appendChild(toast);
+        
+        // Remove toast after 3 seconds
+        setTimeout(() => {
+            toast.style.animation = 'slideOut 0.3s ease';
+            setTimeout(() => {
+                toastContainer.removeChild(toast);
+            }, 300);
+        }, 3000);
+    }
+
+    // Loading overlay
+    function showLoading() {
+        document.getElementById('loadingOverlay').style.display = 'flex';
+    }
+
+    function hideLoading() {
+        document.getElementById('loadingOverlay').style.display = 'none';
+    }
+
+    // Add Port
+    async function addPort() {
+        const vpsPort = document.getElementById('vpsPort').value;
+        const protocol = document.getElementById('portProtocol').value;
+        const description = document.getElementById('portDescription').value;
+
+        if (!vpsPort || vpsPort < 1 || vpsPort > 65535) {
+            showToast('Please enter a valid port number (1-65535)', 'warning');
+            return;
+        }
+
+        showLoading();
+        try {
+            const response = await fetch('/ports/add', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    vps_id: {{ vps.id }},
+                    vps_port: parseInt(vpsPort),
+                    protocol: protocol,
+                    description: description
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast(result.message, 'success');
+                hideModal('addPortModal');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error, 'danger');
+            }
+        } catch (error) {
+            console.error('Add port error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Remove Port
+    async function removePort(forwardId) {
+        if (!confirm('Are you sure you want to remove this port forward?')) {
+            return;
+        }
+
+        showLoading();
+        try {
+            const response = await fetch(`/ports/remove/${forwardId}`, {
+                method: 'POST'
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('Port forward removed successfully', 'success');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error, 'danger');
+            }
+        } catch (error) {
+            console.error('Remove port error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Reinstall VPS — with live progress bar
+    async function reinstallVPS() {
+        const osVersion = document.getElementById('osVersion').value;
+
+        if (!confirm('WARNING: This will erase ALL data on this VPS. This action cannot be undone. Are you absolutely sure?')) return;
+
+        // ── UI helpers ────────────────────────────────────────────────
+        const btn        = document.getElementById('reinstallBtn');
+        const footer     = document.getElementById('reinstallFooter');
+        const progress   = document.getElementById('reinstallProgress');
+        const bar        = document.getElementById('reinstallBar');
+        const pct        = document.getElementById('reinstallPct');
+        const statusTxt  = document.getElementById('reinstallStatusText');
+        const stepsEl    = document.getElementById('reinstallSteps');
+        const logEl      = document.getElementById('reinstallLog');
+        const form       = document.getElementById('reinstallForm');
+
+        const STEPS = [
+            { id:'stop',    icon:'fa-stop-circle',    label:'Stopping container',   desc:'Force-stopping current OS'         },
+            { id:'delete',  icon:'fa-trash-alt',      label:'Wiping container',     desc:'Removing old OS image'             },
+            { id:'create',  icon:'fa-compact-disc',   label:'Creating container',   desc:'Initialising new OS: ' + osVersion },
+            { id:'config',  icon:'fa-sliders-h',      label:'Applying config',      desc:'CPU, RAM, disk limits'             },
+            { id:'boot',    icon:'fa-play-circle',    label:'Booting',              desc:'Starting new OS'                   },
+            { id:'ssh',     icon:'fa-terminal',       label:'Configuring SSH',      desc:'Setting up access'                 },
+            { id:'done',    icon:'fa-check-double',   label:'Finalising',           desc:'Saving to database'                },
+        ];
+        const PCTS = [8, 22, 40, 58, 72, 88, 100];
+
+        // Build step rows
+        stepsEl.innerHTML = STEPS.map((s, i) => `
+            <div id="rstep_${s.id}" style="display:flex;align-items:center;gap:0.75rem;
+                 padding:0.55rem 0.75rem;border-radius:9px;
+                 background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);
+                 transition:all 0.3s ease;">
+                <div id="rstep_icon_${s.id}" style="width:30px;height:30px;border-radius:8px;
+                     display:flex;align-items:center;justify-content:center;font-size:0.8rem;
+                     background:rgba(255,255,255,0.05);color:var(--text-muted);flex-shrink:0;
+                     transition:all 0.3s ease;">
+                    <i class="fas ${s.icon}"></i>
+                </div>
+                <div style="flex:1;min-width:0;">
+                    <div style="font-size:0.82rem;font-weight:600;color:var(--text-secondary);">${s.label}</div>
+                    <div id="rstep_desc_${s.id}" style="font-size:0.7rem;color:var(--text-muted);">${s.desc}</div>
+                </div>
+                <div id="rstep_badge_${s.id}" style="font-size:0.65rem;font-weight:700;padding:2px 8px;
+                     border-radius:20px;background:rgba(255,255,255,0.05);color:var(--text-muted);
+                     white-space:nowrap;transition:all 0.3s ease;">Waiting</div>
+            </div>`).join('');
+
+        function setStep(id, state) {
+            const row   = document.getElementById(`rstep_${id}`);
+            const icon  = document.getElementById(`rstep_icon_${id}`);
+            const badge = document.getElementById(`rstep_badge_${id}`);
+            if (!row) return;
+            const cfg = {
+                active:  { bg:'rgba(59,130,246,0.12)', border:'rgba(59,130,246,0.3)',  iconBg:'rgba(59,130,246,0.2)',  iconColor:'#60a5fa', badgeBg:'rgba(59,130,246,0.15)', badgeColor:'#60a5fa', badgeTxt:'Running…', spin:true  },
+                done:    { bg:'rgba(16,185,129,0.08)', border:'rgba(16,185,129,0.2)',  iconBg:'rgba(16,185,129,0.15)', iconColor:'#34d399', badgeBg:'rgba(16,185,129,0.12)', badgeColor:'#34d399', badgeTxt:'Done',     spin:false },
+                error:   { bg:'rgba(239,68,68,0.08)',  border:'rgba(239,68,68,0.25)',  iconBg:'rgba(239,68,68,0.15)',  iconColor:'#f87171', badgeBg:'rgba(239,68,68,0.12)',  badgeColor:'#f87171', badgeTxt:'Failed',   spin:false },
+                waiting: { bg:'rgba(255,255,255,0.02)',border:'rgba(255,255,255,0.05)',iconBg:'rgba(255,255,255,0.05)',iconColor:'var(--text-muted)', badgeBg:'rgba(255,255,255,0.05)', badgeColor:'var(--text-muted)', badgeTxt:'Waiting', spin:false },
+            };
+            const c = cfg[state] || cfg.waiting;
+            row.style.background   = c.bg;
+            row.style.borderColor  = c.border;
+            icon.style.background  = c.iconBg;
+            icon.style.color       = c.iconColor;
+            badge.style.background = c.badgeBg;
+            badge.style.color      = c.badgeColor;
+            badge.textContent      = c.badgeTxt;
+            icon.innerHTML = c.spin
+                ? `<i class="fas fa-circle-notch" style="animation:spin 0.8s linear infinite;"></i>`
+                : `<i class="fas ${STEPS.find(s=>s.id===id)?.icon || 'fa-check'}"></i>`;
+        }
+
+        function setProgress(p, msg) {
+            bar.style.width = p + '%';
+            pct.textContent = p + '%';
+            if (msg) statusTxt.textContent = msg;
+        }
+
+        function appendLog(line) {
+            logEl.style.display = 'block';
+            logEl.textContent += line + '\n';
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        // ── Show progress UI ──────────────────────────────────────────
+        form.style.display    = 'none';
+        progress.style.display = 'block';
+        footer.innerHTML = `<span style="font-size:0.8rem;color:var(--text-muted);">
+            <i class="fas fa-lock" style="margin-right:0.3rem;"></i>Do not close this window</span>`;
+
+        btn.disabled = true;
+        setProgress(0, 'Starting reinstall…');
+
+        // Animate steps with realistic timings while waiting for the API
+        const timings = [0, 3000, 8000, 18000, 28000, 45000, 58000];
+        const stepTimers = [];
+        STEPS.forEach((s, i) => {
+            stepTimers.push(setTimeout(() => {
+                if (i > 0) setStep(STEPS[i-1].id, 'done');
+                setStep(s.id, 'active');
+                setProgress(PCTS[i], s.label + '…');
+            }, timings[i]));
+        });
+
+        // ── API call ──────────────────────────────────────────────────
+        try {
+            const response = await fetch('/vps/{{ vps.id }}/reinstall', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ os_version: osVersion })
+            });
+            const result = await response.json();
+
+            // Clear animation timers — real result is back
+            stepTimers.forEach(t => clearTimeout(t));
+
+            if (result.success) {
+                // Mark all done
+                STEPS.forEach(s => setStep(s.id, 'done'));
+                setProgress(100, 'Reinstall complete!');
+                bar.style.background = 'linear-gradient(90deg,#10b981,#34d399)';
+                bar.style.boxShadow  = '0 0 12px rgba(16,185,129,0.6)';
+                appendLog('✔ Reinstall completed successfully.');
+                if (result.log) appendLog(result.log);
+
+                footer.innerHTML = `
+                    <span style="color:#34d399;font-size:0.82rem;"><i class="fas fa-check-circle"></i> Done! Reloading…</span>`;
+                showToast('VPS reinstalled successfully!', 'success');
+                setTimeout(() => { hideModal('reinstallModal'); window.location.reload(); }, 2500);
+
+            } else {
+                // Find which step was active and mark it failed
+                const activeStep = STEPS.find(s => {
+                    const b = document.getElementById(`rstep_badge_${s.id}`);
+                    return b && b.textContent === 'Running…';
+                });
+                if (activeStep) setStep(activeStep.id, 'error');
+
+                const errMsg = result.error || 'Reinstall failed.';
+                setProgress(bar.style.width.replace('%','') || 0, 'Failed: ' + errMsg);
+                bar.style.background = 'linear-gradient(90deg,#ef4444,#dc2626)';
+                bar.style.boxShadow  = '0 0 12px rgba(239,68,68,0.5)';
+                appendLog('✘ Error: ' + errMsg);
+                if (result.log) appendLog(result.log);
+
+                footer.innerHTML = `
+                    <button class="btn btn-outline" onclick="location.reload()">Close</button>
+                    <button class="btn btn-danger" onclick="location.reload()">
+                        <i class="fas fa-redo"></i> Try Again
+                    </button>`;
+                showToast(errMsg, 'danger');
+            }
+
+        } catch (err) {
+            stepTimers.forEach(t => clearTimeout(t));
+            const activeStep = STEPS.find(s => {
+                const b = document.getElementById(`rstep_badge_${s.id}`);
+                return b && b.textContent === 'Running…';
+            });
+            if (activeStep) setStep(activeStep.id, 'error');
+
+            setProgress(bar.style.width.replace('%','') || 0, 'Network error');
+            bar.style.background = 'linear-gradient(90deg,#ef4444,#dc2626)';
+            appendLog('✘ Network error: ' + err.message);
+
+            footer.innerHTML = `
+                <button class="btn btn-outline" onclick="location.reload()">Close</button>
+                <button class="btn btn-danger" onclick="location.reload()">
+                    <i class="fas fa-redo"></i> Try Again
+                </button>`;
+            showToast('Network error: ' + err.message, 'danger');
+        }
+    }
+
+    // Rename VPS
+    async function renameVPS() {
+        const newHostname = document.getElementById('newHostname').value;
+        
+        if (!newHostname || newHostname.length < 3 || newHostname.length > 63) {
+            showToast('Hostname must be between 3 and 63 characters', 'warning');
+            return;
+        }
+
+        showLoading();
+        try {
+            const response = await fetch('/vps/{{ vps.id }}/rename', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ hostname: newHostname })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('VPS renamed successfully', 'success');
+                hideModal('renameModal');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error, 'danger');
+            }
+        } catch (error) {
+            console.error('Rename error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Save Notes
+    async function saveNotes(event) {
+        event.preventDefault();
+        const notes = document.getElementById('vpsNotes').value;
+
+        showLoading();
+        try {
+            const response = await fetch('/vps/{{ vps.id }}/notes', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ notes: notes })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('Notes saved successfully', 'success');
+            } else {
+                showToast(result.error, 'danger');
+            }
+        } catch (error) {
+            console.error('Save notes error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+
+    // Performance Charts
+    if (document.getElementById('cpuChart')) {
+        const cpuCtx = document.getElementById('cpuChart').getContext('2d');
+        new Chart(cpuCtx, {
+            type: 'line',
+            data: {
+                labels: Array.from({length: 20}, (_, i) => `${i*5}s ago`),
+                datasets: [{
+                    label: 'CPU Usage %',
+                    data: Array.from({length: 20}, () => Math.random() * 100),
+                    borderColor: '#ef4444',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        grid: {
+                            color: '#2a2e34'
+                        }
+                    },
+                    x: {
+                        grid: {
+                            display: false
+                        }
+                    }
+                }
+            }
+        });
+
+        const ramCtx = document.getElementById('ramChart').getContext('2d');
+        new Chart(ramCtx, {
+            type: 'line',
+            data: {
+                labels: Array.from({length: 20}, (_, i) => `${i*5}s ago`),
+                datasets: [{
+                    label: 'RAM Usage %',
+                    data: Array.from({length: 20}, () => Math.random() * 100),
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        grid: {
+                            color: '#2a2e34'
+                        }
+                    },
+                    x: {
+                        grid: {
+                            display: false
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Auto refresh stats
+    if ({{ 'true' if stats.status == 'running' else 'false' }}) {
+        setInterval(async () => {
+            try {
+                const response = await fetch('/vps/{{ vps.id }}/stats');
+                const data = await response.json();
+               
+                if (data.success && data.stats) {
+                    const stats = data.stats;
+                    
+                    // Update CPU display in stat card
+                    const cpuBadge = document.querySelector('.stat-card .badge');
+                    if (cpuBadge && stats.cpu !== undefined) {
+                        const cpuValue = parseFloat(stats.cpu) || 0;
+                        cpuBadge.textContent = cpuValue.toFixed(1) + '% Used';
+                        // Update badge color
+                        cpuBadge.className = 'badge ' + (cpuValue > 80 ? 'danger' : cpuValue > 60 ? 'warning' : 'success');
+                    }
+                    
+                    // Update CPU usage text and progress bar
+                    const cpuText = document.querySelector('.vps-cpu[data-id="{{ vps.id }}"]');
+                    if (cpuText && stats.cpu !== undefined) {
+                        const cpuValue = parseFloat(stats.cpu) || 0;
+                        cpuText.textContent = cpuValue.toFixed(1) + '%';
+                    }
+                    
+                    const cpuBar = document.querySelector('.progress .progress-bar');
+                    if (cpuBar && stats.cpu !== undefined) {
+                        const cpuValue = parseFloat(stats.cpu) || 0;
+                        cpuBar.style.width = cpuValue + '%';
+                        cpuBar.className = 'progress-bar ' + (cpuValue > 80 ? 'danger' : cpuValue > 60 ? 'warning' : 'success');
+                    }
+                    
+                    // Update RAM
+                    const ramText = document.querySelector('.vps-ram[data-id="{{ vps.id }}"]');
+                    if (ramText && stats.ram) {
+                        const ramPct = parseFloat(stats.ram.pct) || 0;
+                        const ramUsed = parseInt(stats.ram.used) || 0;
+                        const ramTotal = parseInt(stats.ram.total) || 0;
+                        ramText.textContent = ramPct.toFixed(1) + '% (' + ramUsed + 'MB / ' + ramTotal + 'MB)';
+                    }
+                    
+                    const ramBars = document.querySelectorAll('.progress .progress-bar');
+                    if (ramBars.length > 1 && stats.ram) {
+                        const ramPct = parseFloat(stats.ram.pct) || 0;
+                        ramBars[1].style.width = ramPct + '%';
+                        ramBars[1].className = 'progress-bar ' + (ramPct > 80 ? 'danger' : ramPct > 60 ? 'warning' : 'success');
+                    }
+                    
+                    console.log('Stats updated:', stats);
+                }
+            } catch (error) {
+                console.error('Stats refresh error:', error);
+            }
+        }, 5000);
+    }
+
+    // Close modals when clicking outside
+    window.onclick = function(event) {
+        if (event.target.classList.contains('modal')) {
+            event.target.classList.remove('show');
+        }
+    }
+
+    // Escape key to close modals
+    document.addEventListener('keydown', function(event) {
+        if (event.key === 'Escape') {
+            document.querySelectorAll('.modal.show').forEach(modal => {
+                modal.classList.remove('show');
+            });
+        }
+    });
+</script>
+
+<style>
+/* Additional styles for the enhanced SSH modal */
+.ssh-session-details {
+    animation: fadeIn 0.3s ease;
+}
+
+.copy-container {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.copy-container input {
+    flex: 1;
+    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+    font-size: 0.9rem;
+}
+
+.copy-container button {
+    min-width: 100px;
+    transition: all 0.2s ease;
+}
+
+.copy-container button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.copy-container button:active {
+    transform: translateY(0);
+}
+
+/* Toast container styles */
+.toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.toast {
+    min-width: 300px;
+    padding: 1rem;
+    background-color: var(--bg-secondary);
+    border-left: 4px solid;
+    border-radius: var(--border-radius-md);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    animation: slideIn 0.3s ease;
+    color: var(--text-primary);
+}
+
+.toast-success {
+    border-left-color: var(--accent-success);
+}
+
+.toast-success i {
+    color: var(--accent-success);
+}
+
+.toast-danger {
+    border-left-color: var(--accent-danger);
+}
+
+.toast-danger i {
+    color: var(--accent-danger);
+}
+
+.toast-warning {
+    border-left-color: var(--accent-warning);
+}
+
+.toast-warning i {
+    color: var(--accent-warning);
+}
+
+.toast-info {
+    border-left-color: var(--accent-primary);
+}
+
+.toast-info i {
+    color: var(--accent-primary);
+}
+
+/* Loading overlay */
+.loading-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.loading-spinner {
+    width: 50px;
+    height: 50px;
+    border: 3px solid var(--bg-tertiary);
+    border-top-color: var(--accent-primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+/* Animations */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateX(100px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes slideOut {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(100px);
+    }
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Enhanced modal styles */
+.modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal.show {
+    display: flex;
+    animation: fadeIn 0.3s ease;
+}
+
+.modal-content {
+    max-width: 500px;
+    width: 90%;
+    background-color: var(--bg-secondary);
+    border-radius: var(--border-radius-lg);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    animation: slideUp 0.3s ease;
+    overflow: hidden;
+}
+
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(50px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Alert styles */
+.alert {
+    padding: 1rem;
+    border-radius: var(--border-radius-md);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.alert-success {
+    background-color: rgba(34, 197, 94, 0.1);
+    color: var(--accent-success);
+    border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+.alert-warning {
+    background-color: rgba(245, 158, 11, 0.1);
+    color: var(--accent-warning);
+    border: 1px solid rgba(245, 158, 11, 0.2);
+}
+</style>
+{% endblock %}
